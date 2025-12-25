@@ -120,6 +120,7 @@ protocol ItemListSwitchNodeImpl {
     var handleColor: UIColor { get set }
     var positiveContentColor: UIColor { get set }
     var negativeContentColor: UIColor { get set }
+    var valueUpdated: ((Bool) -> Void)? { get set }
     
     var isOn: Bool { get }
     func setOn(_ value: Bool, animated: Bool)
@@ -230,7 +231,7 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
     override public func didLoad() {
         super.didLoad()
         
-        (self.switchNode.view as? UISwitch)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
+        self.switchNode.valueUpdated = self.switchValueChanged(_:)
         self.switchGestureNode.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:))))
     }
     
@@ -498,7 +499,7 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                         }
                     }
                     
-                    if let switchView = strongSelf.switchNode.view as? UISwitch {
+                    if let switchView = strongSelf.switchNode.view as? SwitchNodeView {
                         if strongSelf.switchNode.bounds.size.width.isZero {
                             switchView.sizeToFit()
                         }
@@ -544,9 +545,9 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                             let iconOrigin: CGPoint
                             switch item.systemStyle {
                             case .glass:
-                                iconOrigin = CGPoint(x: item.value ? switchFrame.maxX - icon.size.width - 16.0 + UIScreenPixel : switchFrame.minX + 16.0 - UIScreenPixel, y: switchFrame.minY + 8.0)
+                                iconOrigin = CGPoint(x: item.value ? switchFrame.maxX - icon.size.width - 16.0 + UIScreenPixel : switchFrame.minX + 16.0 - UIScreenPixel, y: switchFrame.minY + (switchFrame.height - icon.size.height) / 2)
                             case .legacy:
-                                iconOrigin = CGPoint(x: item.value ? switchFrame.maxX - icon.size.width - 11.0 : switchFrame.minX + 11.0, y: switchFrame.minY + 9.0)
+                                iconOrigin = CGPoint(x: item.value ? switchFrame.maxX - icon.size.width - 11.0 : switchFrame.minX + 11.0, y: switchFrame.minY + (switchFrame.height - icon.size.height) / 2)
                             }
                             lockedIconTransition.updateFrame(node: lockedIconNode, frame: CGRect(origin: iconOrigin, size: icon.size))
                         }
@@ -656,15 +657,14 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
         self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false)
     }
     
-    @objc private func switchValueChanged(_ switchView: UISwitch) {
+    private func switchValueChanged(_ isOn: Bool) {
         if let item = self.item {
-            let value = switchView.isOn
-            item.updated(value)
+            item.updated(isOn)
         }
     }
     
     @objc private func tapGesture(_ recognizer: UITapGestureRecognizer) {
-        if let item = self.item, let switchView = self.switchNode.view as? UISwitch, case .ended = recognizer.state {
+        if let item = self.item, let switchView = self.switchNode.view as? SwitchNodeView, case .ended = recognizer.state {
             if item.enabled && !item.displayLocked {
                 let value = switchView.isOn
                 item.updated(!value)

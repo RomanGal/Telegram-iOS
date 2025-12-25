@@ -4,7 +4,6 @@ import AsyncDisplayKit
 
 open class SwitchNode: ASDisplayNode {
     public var valueUpdated: ((Bool) -> Void)?
-    var delegate: SwitchViewDelegate?
     
     private var switchView: SwitchNodeView! {
         return (self.view as! SwitchNodeView)

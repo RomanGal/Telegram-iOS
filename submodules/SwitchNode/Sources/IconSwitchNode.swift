@@ -10,10 +10,30 @@ private final class IconSwitchNodeViewLayer: CALayer {
     }
 }
 
-private final class IconSwitchNodeView: TGIconSwitchView {
+private final class IconSwitchNodeView: TGIconSwitchView, SwitchNodeView {
+    
     override class var layerClass: AnyClass {
         return IconSwitchNodeViewLayer.self
     }
+    
+    weak var delegate: SwitchViewDelegate?
+    
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+    }
+    
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+    
+    private func setup() {
+        self.addTarget(self, action: #selector(switchValueChanged(_:)), for: .valueChanged)
+    }
+    
+    @objc func switchValueChanged(_ view: UISwitch) {
+        delegate?.switchView(self, didChangeValue: view.isOn)
+    }
+    
 }
 
 open class IconSwitchNode: ASDisplayNode {
@@ -90,8 +110,6 @@ open class IconSwitchNode: ASDisplayNode {
         (self.view as! IconSwitchNodeView).setPositiveContentColor(self.positiveContentColor)
         
         (self.view as! UISwitch).setOn(self._isOn, animated: false)
-        
-        (self.view as! UISwitch).addTarget(self, action: #selector(switchValueChanged(_:)), for: .valueChanged)
     }
     
     public func setOn(_ value: Bool, animated: Bool) {
@@ -114,8 +132,11 @@ open class IconSwitchNode: ASDisplayNode {
     override open func calculateSizeThatFits(_ constrainedSize: CGSize) -> CGSize {
         return CGSize(width: 51.0, height: 31.0)
     }
-    
-    @objc func switchValueChanged(_ view: UISwitch) {
-        self.valueUpdated?(view.isOn)
+}
+
+// MARK: - SwitchViewDelegate
+extension IconSwitchNode: SwitchViewDelegate {
+    public func switchView(_ view: any SwitchNodeView, didChangeValue isOn: Bool) {
+        self.valueUpdated?(isOn)
     }
 }

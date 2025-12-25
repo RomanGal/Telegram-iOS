@@ -184,7 +184,7 @@ private final class PeerInfoScreenSwitchItemNode: PeerInfoScreenItemNode {
         
         transition.updateFrame(node: self.textNode, frame: textFrame)
         
-        if let switchView = self.switchNode.view as? UISwitch {
+        if let switchView = self.switchNode.view as? SwitchNodeView {
             if self.switchNode.bounds.size.width.isZero {
                 switchView.sizeToFit()
             }
