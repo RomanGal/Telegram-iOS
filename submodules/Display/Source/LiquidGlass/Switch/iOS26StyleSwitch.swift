@@ -89,6 +89,9 @@ final class iOS26StyleSwitch: UIControl {
         return view
     }()
     
+    private var longPressGesture: UILongPressGestureRecognizer?
+    private var panGesture: UIPanGestureRecognizer?
+    
     // MARK: - Animation & Feedback
     
     private var thumbAnimator: AppleSingleSpringAnimator!
@@ -199,10 +202,12 @@ final class iOS26StyleSwitch: UIControl {
         longPressGesture.minimumPressDuration = 0.15
         longPressGesture.allowableMovement = 10
         longPressGesture.delegate = self
+        self.longPressGesture = longPressGesture
         addGestureRecognizer(longPressGesture)
         
         let panGesture = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         panGesture.delegate = self
+        self.panGesture = panGesture
         addGestureRecognizer(panGesture)
     }
     
@@ -621,10 +626,10 @@ extension iOS26StyleSwitch: UIGestureRecognizerDelegate {
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
         // Разрешаем одновременную работу LongPress и Pan
-        let isLongPress = gestureRecognizer is UILongPressGestureRecognizer
-        let isPan = gestureRecognizer is UIPanGestureRecognizer
-        let otherIsLongPress = otherGestureRecognizer is UILongPressGestureRecognizer
-        let otherIsPan = otherGestureRecognizer is UIPanGestureRecognizer
+        let isLongPress = gestureRecognizer == longPressGesture
+        let isPan = gestureRecognizer == panGesture
+        let otherIsLongPress = otherGestureRecognizer == longPressGesture
+        let otherIsPan = otherGestureRecognizer == panGesture
         
         return (isLongPress && otherIsPan) || (isPan && otherIsLongPress)
     }
