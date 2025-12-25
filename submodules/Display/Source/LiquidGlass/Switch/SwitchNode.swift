@@ -2,29 +2,19 @@ import Foundation
 import UIKit
 import AsyncDisplayKit
 
-private final class SwitchNodeViewLayer: CALayer {
-    override func setNeedsDisplay() {
-    }
-}
-
-private final class SwitchNodeView: UISwitch {
-    override class var layerClass: AnyClass {
-        if #available(iOS 26.0, *) {
-            return super.layerClass
-        } else {
-            return SwitchNodeViewLayer.self
-        }
-    }
-}
-
 open class SwitchNode: ASDisplayNode {
     public var valueUpdated: ((Bool) -> Void)?
+    var delegate: SwitchViewDelegate?
+    
+    private var switchView: SwitchNodeView! {
+        return (self.view as! SwitchNodeView)
+    }
     
     public var frameColor = UIColor(rgb: 0xe0e0e0) {
         didSet {
             if self.isNodeLoaded {
                 if oldValue != self.frameColor {
-                    (self.view as! UISwitch).tintColor = self.frameColor
+                    switchView.tintColor = self.frameColor
                 }
             }
         }
@@ -40,7 +30,7 @@ open class SwitchNode: ASDisplayNode {
         didSet {
             if self.isNodeLoaded {
                 if oldValue != self.contentColor {
-                    (self.view as! UISwitch).onTintColor = self.contentColor
+                    switchView.onTintColor = self.contentColor
                 }
             }
         }
@@ -54,7 +44,7 @@ open class SwitchNode: ASDisplayNode {
             if (value != self._isOn) {
                 self._isOn = value
                 if self.isNodeLoaded {
-                    (self.view as! UISwitch).setOn(value, animated: false)
+                    switchView.setOn(value, animated: false)
                 }
             }
         }
@@ -64,8 +54,16 @@ open class SwitchNode: ASDisplayNode {
         super.init()
         
         self.setViewBlock({
-            return SwitchNodeView()
+            if #available(iOS 26.0, *) {
+                return SystemSwitchNodeView()
+            } else if #available(iOS 18.0, *) {
+                return LiquidGlassSwitchView()
+            } else {
+                return SystemSwitchNodeView()
+            }
         })
+        
+        self.clipsToBounds = false
     }
     
     override open func didLoad() {
@@ -73,32 +71,37 @@ open class SwitchNode: ASDisplayNode {
         
         self.view.isAccessibilityElement = false
         
-        (self.view as! UISwitch).backgroundColor = self.backgroundColor
-        (self.view as! UISwitch).tintColor = self.frameColor
-        (self.view as! UISwitch).onTintColor = self.contentColor
+        switchView.backgroundColor = self.backgroundColor
+        switchView.tintColor = self.frameColor
+        switchView.onTintColor = self.contentColor
         
-        (self.view as! UISwitch).setOn(self._isOn, animated: false)
+        switchView.setOn(self._isOn, animated: false)
         
-        (self.view as! UISwitch).addTarget(self, action: #selector(switchValueChanged(_:)), for: .valueChanged)
+        switchView.delegate = self
     }
     
     public func setOn(_ value: Bool, animated: Bool) {
         self._isOn = value
         if self.isNodeLoaded {
-            (self.view as! UISwitch).setOn(value, animated: animated)
+            switchView.setOn(value, animated: animated)
         }
     }
     
     override open func calculateSizeThatFits(_ constrainedSize: CGSize) -> CGSize {
         if #available(iOS 26.0, *) {
             return CGSize(width: 63.0, height: 28.0)
+        } else if #available(iOS 18.0, *) {
+            return CGSize(width: 64.0, height: 40.0)
         } else {
             return CGSize(width: 51.0, height: 31.0)
         }
     }
-    
-    @objc func switchValueChanged(_ view: UISwitch) {
-        self._isOn = view.isOn
-        self.valueUpdated?(view.isOn)
+}
+
+// MARK: - SwitchViewDelegate
+extension SwitchNode: SwitchViewDelegate {
+    public func switchView(_ view: SwitchNodeView, didChangeValue isOn: Bool) {
+        self._isOn = isOn
+        self.valueUpdated?(isOn)
     }
 }
