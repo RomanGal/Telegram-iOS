@@ -16,17 +16,17 @@
 
 @property (nonatomic, assign) CGFloat startValue;
 @property (nonatomic, assign) CGFloat value;
-@property (nonatomic, assign) int minimumUndottedValue;
+@property (nonatomic, assign) NSInteger minimumUndottedValue;
 
 @property (nonatomic, assign) CGFloat markValue;
 
-@property (nonatomic, assign) bool displayEdges;
-@property (nonatomic, assign) bool useLinesForPositions;
-@property (nonatomic, assign) bool markPositions;
+@property (nonatomic, assign) BOOL displayEdges;
+@property (nonatomic, assign) BOOL useLinesForPositions;
+@property (nonatomic, assign) BOOL markPositions;
 
-@property (nonatomic, readonly) bool knobStartedDragging;
+@property (nonatomic, readonly) BOOL knobStartedDragging;
 
-@property (nonatomic) bool limitValueChangedToLatestState;
+@property (nonatomic) BOOL limitValueChangedToLatestState;
 
 @property (nonatomic, assign) CGFloat knobPadding;
 @property (nonatomic, assign) CGFloat lineSize;
@@ -34,17 +34,17 @@
 @property (nonatomic, strong) UIColor *trackColor;
 @property (nonatomic, strong) UIColor *startColor;
 @property (nonatomic, assign) CGFloat trackCornerRadius;
-@property (nonatomic, assign) bool bordered;
+@property (nonatomic, assign) BOOL bordered;
 
 @property (nonatomic, strong) UIImage *knobImage;
 @property (nonatomic, readonly) UIImageView *knobView;
 
-@property (nonatomic, assign) bool disableSnapToPositions;
+@property (nonatomic, assign) BOOL disableSnapToPositions;
 @property (nonatomic, assign) NSInteger positionsCount;
 @property (nonatomic, assign) CGFloat dotSize;
 
-@property (nonatomic, assign) bool enablePanHandling;
-@property (nonatomic, assign) bool enableEdgeTap;
+@property (nonatomic, assign) BOOL enablePanHandling;
+@property (nonatomic, assign) BOOL enableEdgeTap;
 
 - (void)setValue:(CGFloat)value animated:(BOOL)animated;
 

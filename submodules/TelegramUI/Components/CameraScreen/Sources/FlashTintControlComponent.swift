@@ -324,69 +324,70 @@ final class FlashTintControlComponent: Component {
     }
 }
 
-private final class SliderView: UIView {
-    private let foregroundView: UIView
-    private let knobView: UIImageView
-    
-    let minValue: CGFloat
-    let maxValue: CGFloat
-    var value: CGFloat = 1.0 {
-        didSet {
-            self.updateValue()
+extension FlashTintControlComponent {
+    private final class SliderView: UIView {
+        private let foregroundView: UIView
+        private let knobView: UIImageView
+        
+        let minValue: CGFloat
+        let maxValue: CGFloat
+        var value: CGFloat = 1.0 {
+            didSet {
+                self.updateValue()
+            }
         }
-    }
-    
-    private let valueChanged: (CGFloat, Bool) -> Void
-    
-    private let hapticFeedback = HapticFeedback()
-
-    init(minValue: CGFloat, maxValue: CGFloat, value: CGFloat, valueChanged: @escaping (CGFloat, Bool) -> Void) {
-        self.minValue = minValue
-        self.maxValue = maxValue
-        self.value = value
-        self.valueChanged = valueChanged
         
-        self.foregroundView = UIView()
-        self.foregroundView.backgroundColor = UIColor(rgb: 0x8b8b8a)
+        private let valueChanged: (CGFloat, Bool) -> Void
         
-        self.knobView = UIImageView(image: generateFilledCircleImage(diameter: 30.0, color: .white))
+        private let hapticFeedback = HapticFeedback()
         
-        super.init(frame: .zero)
-               
-        self.backgroundColor = UIColor(rgb: 0x3e3e3e)
-        self.clipsToBounds = true
-        self.layer.cornerRadius = 15.0
+        init(minValue: CGFloat, maxValue: CGFloat, value: CGFloat, valueChanged: @escaping (CGFloat, Bool) -> Void) {
+            self.minValue = minValue
+            self.maxValue = maxValue
+            self.value = value
+            self.valueChanged = valueChanged
+            
+            self.foregroundView = UIView()
+            self.foregroundView.backgroundColor = UIColor(rgb: 0x8b8b8a)
+            
+            self.knobView = UIImageView(image: generateFilledCircleImage(diameter: 30.0, color: .white))
+            
+            super.init(frame: .zero)
+            
+            self.backgroundColor = UIColor(rgb: 0x3e3e3e)
+            self.clipsToBounds = true
+            self.layer.cornerRadius = 15.0
+            
+            self.foregroundView.isUserInteractionEnabled = false
+            self.knobView.isUserInteractionEnabled = false
+            
+            self.addSubview(self.foregroundView)
+            self.addSubview(self.knobView)
+            
+            let panGestureRecognizer = UIPanGestureRecognizer(target: self, action: #selector(self.panGesture(_:)))
+            self.addGestureRecognizer(panGestureRecognizer)
+            
+            let tapGestureRecognizer = UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:)))
+            self.addGestureRecognizer(tapGestureRecognizer)
+        }
         
-        self.foregroundView.isUserInteractionEnabled = false
-        self.knobView.isUserInteractionEnabled = false
+        required init?(coder: NSCoder) {
+            fatalError("init(coder:) has not been implemented")
+        }
         
-        self.addSubview(self.foregroundView)
-        self.addSubview(self.knobView)
+        private func updateValue(transition: ComponentTransition = .immediate) {
+            let width = self.frame.width
+            
+            let range = self.maxValue - self.minValue
+            let value = (self.value - self.minValue) / range
+            
+            transition.setFrame(view: self.foregroundView, frame: CGRect(origin: CGPoint(), size: CGSize(width: 15.0 + value * (width - 30.0), height: 30.0)))
+            transition.setFrame(view: self.knobView, frame: CGRect(origin: CGPoint(x: (width - 30.0) * value, y: 0.0), size: CGSize(width: 30.0, height: 30.0)))
+        }
         
-        let panGestureRecognizer = UIPanGestureRecognizer(target: self, action: #selector(self.panGesture(_:)))
-        self.addGestureRecognizer(panGestureRecognizer)
-        
-        let tapGestureRecognizer = UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:)))
-        self.addGestureRecognizer(tapGestureRecognizer)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-    
-    private func updateValue(transition: ComponentTransition = .immediate) {
-        let width = self.frame.width
-        
-        let range = self.maxValue - self.minValue
-        let value = (self.value - self.minValue) / range
-        
-        transition.setFrame(view: self.foregroundView, frame: CGRect(origin: CGPoint(), size: CGSize(width: 15.0 + value * (width - 30.0), height: 30.0)))
-        transition.setFrame(view: self.knobView, frame: CGRect(origin: CGPoint(x: (width - 30.0) * value, y: 0.0), size: CGSize(width: 30.0, height: 30.0)))
-    }
-    
-    @objc private func panGesture(_ gestureRecognizer: UIPanGestureRecognizer) {
-        let range = self.maxValue - self.minValue
-        switch gestureRecognizer.state {
+        @objc private func panGesture(_ gestureRecognizer: UIPanGestureRecognizer) {
+            let range = self.maxValue - self.minValue
+            switch gestureRecognizer.state {
             case .began:
                 break
             case .changed:
@@ -412,24 +413,25 @@ private final class SliderView: UIView {
                 self.valueChanged(self.value, true)
             default:
                 break
+            }
         }
-    }
-    
-    @objc private func tapGesture(_ gestureRecognizer: UITapGestureRecognizer) {
-        let range = self.maxValue - self.minValue
-        let location = gestureRecognizer.location(in: gestureRecognizer.view)
-        self.value = max(self.minValue, min(self.maxValue, self.minValue + location.x / self.bounds.width * range))
-        self.valueChanged(self.value, true)
-    }
-    
-    func canBeHighlighted() -> Bool {
-        return false
-    }
-    
-    func updateIsHighlighted(isHighlighted: Bool) {
-    }
-    
-    func performAction() {
+        
+        @objc private func tapGesture(_ gestureRecognizer: UITapGestureRecognizer) {
+            let range = self.maxValue - self.minValue
+            let location = gestureRecognizer.location(in: gestureRecognizer.view)
+            self.value = max(self.minValue, min(self.maxValue, self.minValue + location.x / self.bounds.width * range))
+            self.valueChanged(self.value, true)
+        }
+        
+        func canBeHighlighted() -> Bool {
+            return false
+        }
+        
+        func updateIsHighlighted(isHighlighted: Bool) {
+        }
+        
+        func performAction() {
+        }
     }
 }
 
