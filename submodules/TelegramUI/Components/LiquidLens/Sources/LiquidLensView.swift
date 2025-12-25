@@ -285,6 +285,12 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
             // Check if Metal is available for iOS < 26
             if MTLCreateSystemDefaultDevice() != nil {
                 self.useMetalRendering = true
+                
+                // Hide GlassBackground - Metal handles the glass effect
+                self.backgroundContainerContainer.isHidden = true
+                
+                // Add containerView directly to self (not through backgroundView)
+                self.addSubview(self.containerView)
                 self.containerView.addSubview(self.contentView)
                 self.containerView.addSubview(self.liftedContainerView)
                 
@@ -349,7 +355,7 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         }
         
         updateOverlayShapeBuffer()
-        overlayMetalView?.setNeedsDisplay()
+//        overlayMetalView?.setNeedsDisplay()
     }
     
     private func setupMetalIfNeeded() {
@@ -390,8 +396,8 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         baseView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         baseView.isUserInteractionEnabled = false
         baseView.tag = 1
-        baseView.enableSetNeedsDisplay = true
-        baseView.isPaused = true
+//        baseView.enableSetNeedsDisplay = true
+//        baseView.isPaused = true
         
         insertSubview(baseView, at: 0)
         self.baseMetalView = baseView
@@ -405,8 +411,8 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         overlayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         overlayView.isUserInteractionEnabled = false
         overlayView.tag = 2
-        overlayView.enableSetNeedsDisplay = true
-        overlayView.isPaused = true
+//        overlayView.enableSetNeedsDisplay = true
+//        overlayView.isPaused = true
         
         addSubview(overlayView)
         self.overlayMetalView = overlayView
@@ -634,12 +640,12 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
     
     public func setNeedsBackgroundUpdate() {
         needsBackgroundUpdate = true
-        baseMetalView?.setNeedsDisplay()
+//        baseMetalView?.setNeedsDisplay()
     }
     
     private func captureBackgroundIfNeeded() {
         guard needsBackgroundUpdate else { return }
-        needsBackgroundUpdate = false
+//        needsBackgroundUpdate = false
         captureBackground()
     }
     
@@ -737,7 +743,7 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
             let stretchOffset = lensStretchController?.stretchOffsetSIMD ?? .zero
             
             let lensShape = LiquidGlassShape(
-                type: .ellipse,
+                type: .squircle,
                 center: lensCenter,
                 size: lensSize,
                 cornerRadius: lensCornerRadius,
@@ -1302,13 +1308,15 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         self.params = params
 
         transition.setFrame(view: self.containerView, frame: CGRect(origin: CGPoint(), size: params.size))
-        transition.setFrame(view: self.backgroundContainerContainer, frame: CGRect(origin: CGPoint(), size: params.size))
-
-        transition.setFrame(view: self.backgroundContainer, frame: CGRect(origin: CGPoint(), size: params.size))
-        self.backgroundContainer.update(size: params.size, isDark: params.isDark, transition: transition)
         
-        transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: params.size))
-        self.backgroundView.update(size: params.size, cornerRadius: params.size.height * 0.5, isDark: params.isDark, tintColor: GlassBackgroundView.TintColor.init(kind: .panel, color: UIColor(white: params.isDark ? 0.0 : 1.0, alpha: 0.6)), isInteractive: true, transition: transition)
+        // Only update GlassBackground views if NOT using Metal rendering
+        if !useMetalRendering {
+            transition.setFrame(view: self.backgroundContainerContainer, frame: CGRect(origin: CGPoint(), size: params.size))
+            transition.setFrame(view: self.backgroundContainer, frame: CGRect(origin: CGPoint(), size: params.size))
+            self.backgroundContainer.update(size: params.size, isDark: params.isDark, transition: transition)
+            transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: params.size))
+            self.backgroundView.update(size: params.size, cornerRadius: params.size.height * 0.5, isDark: params.isDark, tintColor: GlassBackgroundView.TintColor.init(kind: .panel, color: UIColor(white: params.isDark ? 0.0 : 1.0, alpha: 0.6)), isInteractive: true, transition: transition)
+        }
         
         transition.setFrame(view: self.contentView, frame: CGRect(origin: CGPoint(), size: params.size))
         transition.setFrame(view: self.liftedContainerView, frame: CGRect(origin: CGPoint(), size: params.size))
@@ -1319,8 +1327,8 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
             // Update Metal rendering
             updateShapesFromParams()
             needsContentUpdate = true
-            baseMetalView?.setNeedsDisplay()
-            overlayMetalView?.setNeedsDisplay()
+//            baseMetalView?.setNeedsDisplay()
+//            overlayMetalView?.setNeedsDisplay()
         } else if lensView != nil {
             // iOS 26+ native lens
             self.updateLens(params: LensParams(baseFrame: baseLensFrame, isLifted: params.isLifted), animated: !transition.animation.isImmediate)
@@ -1357,7 +1365,7 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
                         return
                     }
                     if self.useMetalRendering {
-                        self.overlayMetalView?.setNeedsDisplay()
+//                        self.overlayMetalView?.setNeedsDisplay()
                     } else {
                         self.updateLiftedLensPosition()
                     }
