@@ -1,5 +1,7 @@
 import Foundation
 import UIKit
+import Metal
+import MetalKit
 import Display
 import ComponentFlow
 import GlassBackgroundComponent
@@ -57,7 +59,7 @@ private final class RestingBackgroundView: UIVisualEffectView {
     }
 }
 
-public final class LiquidLensView: UIView {
+public final class LiquidLensView: UIView, MTKViewDelegate {
     private struct Params: Equatable {
         var size: CGSize
         var selectionX: CGFloat
@@ -97,6 +99,94 @@ public final class LiquidLensView: UIView {
     private var legacyContentMaskView: UIView?
     private var legacyContentMaskBlobView: UIImageView?
     private var legacyLiftedContentBlobMaskView: UIImageView?
+    
+    // MARK: - Metal Rendering Properties (iOS < 26)
+    
+    private var useMetalRendering: Bool = false
+    
+    /// Base Metal view - рендерит контейнер таб-бара (под кнопками)
+    private var baseMetalView: MTKView?
+    
+    /// Overlay Metal view - рендерит линзу-индикатор (над кнопками)
+    private var overlayMetalView: MTKView?
+    
+    private var device: MTLDevice?
+    private var commandQueue: MTLCommandQueue?
+    
+    // MARK: - Glass Effect Pipeline States
+    
+    private var geometryPipelineState: MTLRenderPipelineState?
+    private var finalRenderPipelineState: MTLRenderPipelineState?
+    private var backgroundPipelineState: MTLRenderPipelineState?
+    
+    // MARK: - Blur Compute Pipeline States
+    
+    private var blurHorizontalPipelineState: MTLComputePipelineState?
+    private var blurVerticalPipelineState: MTLComputePipelineState?
+    
+    // MARK: - Base Layer Textures
+    
+    private var geometryTexture: MTLTexture?
+    private var blurIntermediateTexture: MTLTexture?
+    private var blurredBackgroundTexture: MTLTexture?
+    
+    /// Результат рендеринга base glass (для использования в overlay)
+    private var baseResultTexture: MTLTexture?
+    
+    // MARK: - Overlay Layer Textures
+    
+    private var overlayGeometryTexture: MTLTexture?
+    
+    // MARK: - Composite Textures (для линзы)
+    
+    /// Композит: baseResultTexture + contentView snapshot
+    private var compositeTexture: MTLTexture?
+    
+    // MARK: - IOSurface Background Captures (zero-copy)
+    
+    /// Background capture (superview snapshot)
+    private var backgroundCapture: IOSurfaceBackedTextureCapture?
+    
+    /// Content capture (tab buttons)
+    private var contentCapture: IOSurfaceBackedTextureCapture?
+    
+    // MARK: - Buffers
+    
+    private var shapeDataBuffer: MTLBuffer?
+    private var geometryUniformsBuffer: MTLBuffer?
+    private var renderUniformsBuffer: MTLBuffer?
+    private var blurParamsBuffer: MTLBuffer?
+    
+    // MARK: - Overlay Buffers
+    
+    private var overlayShapeBuffer: MTLBuffer?
+    private var overlayGeometryUniformsBuffer: MTLBuffer?
+    private var overlayRenderUniformsBuffer: MTLBuffer?
+    
+    // MARK: - Sampler
+    
+    private var textureSampler: MTLSamplerState?
+    
+    // MARK: - Shapes
+    
+    private var baseShapes: [LiquidGlassShape] = []
+    private var overlayShapes: [LiquidGlassShape] = []
+    
+    // MARK: - Stretch Controller
+    
+    private var lensStretchController: StretchableShapeController?
+    
+    // MARK: - Settings
+    
+    private var containerGlassSettings: TabBarContainerGlassSettings = .default
+    private var indicatorGlassSettings: TabBarIndicatorGlassSettings = .default
+    
+    // MARK: - Metal State
+    
+    private var isMetalSetup = false
+    private var needsBackgroundUpdate = true
+    private var needsContentUpdate = true
+    private var lastTextureSize: CGSize = .zero
 
     public var selectedContentView: UIView {
         return self.liftedContainerView
@@ -192,30 +282,923 @@ public final class LiquidLensView: UIView {
             
             lensView.setValue(UIColor(white: 0.0, alpha: 0.1), forKey: "restingBackgroundColor")
         } else {
-            let legacySelectionView = GlassBackgroundView.ContentImageView()
-            self.legacySelectionView = legacySelectionView
-            self.backgroundView.contentView.insertSubview(legacySelectionView, at: 0)
+            // Check if Metal is available for iOS < 26
+            if MTLCreateSystemDefaultDevice() != nil {
+                self.useMetalRendering = true
+                self.containerView.addSubview(self.contentView)
+                self.containerView.addSubview(self.liftedContainerView)
+                
+                // Setup Metal rendering (deferred to didMoveToSuperview)
+                self.setupStretchController()
+            } else {
+                // Legacy fallback for devices without Metal (very old devices)
+                let legacySelectionView = GlassBackgroundView.ContentImageView()
+                self.legacySelectionView = legacySelectionView
+                self.backgroundView.contentView.insertSubview(legacySelectionView, at: 0)
+                
+                let legacyContentMaskView = UIView()
+                legacyContentMaskView.backgroundColor = .white
+                self.legacyContentMaskView = legacyContentMaskView
+                self.contentView.mask = legacyContentMaskView
+                
+                if let filter = CALayer.luminanceToAlpha() {
+                    legacyContentMaskView.layer.filters = [filter]
+                }
+                
+                let legacyContentMaskBlobView = UIImageView()
+                self.legacyContentMaskBlobView = legacyContentMaskBlobView
+                legacyContentMaskView.addSubview(legacyContentMaskBlobView)
+                
+                self.containerView.addSubview(self.contentView)
+                
+                let legacyLiftedContentBlobMaskView = UIImageView()
+                self.legacyLiftedContentBlobMaskView = legacyLiftedContentBlobMaskView
+                self.liftedContainerView.mask = legacyLiftedContentBlobMaskView
+                
+                self.containerView.addSubview(self.liftedContainerView)
+            }
+        }
+    }
+    
+    // MARK: - Metal Setup
+    
+    private func setupStretchController() {
+        let controller = StretchableShapeController()
+        controller.interactionScale = 1.0
+        controller.stretchFactor = 1.4
+        controller.resistance = 0.08
+        controller.volumeFactor = 0.7
+        controller.bouncySpring = AppleSpringParameters(dampingRatio: 0.85, response: 0.35)
+        
+        controller.onStretchUpdate = { [weak self] scale, offset in
+            self?.updateLensStretch(scale: scale, offset: offset)
+        }
+        
+        self.lensStretchController = controller
+    }
+    
+    private func updateLensStretch(scale: CGSize, offset: CGSize) {
+        // Update overlay shapes with new stretch values
+        guard !overlayShapes.isEmpty else { return }
+        
+        for i in 0..<overlayShapes.count {
+            overlayShapes[i].stretchScaleX = Float(scale.width)
+            overlayShapes[i].stretchScaleY = Float(scale.height)
+            overlayShapes[i].stretchOffsetX = Float(offset.width)
+            overlayShapes[i].stretchOffsetY = Float(offset.height)
+        }
+        
+        updateOverlayShapeBuffer()
+        overlayMetalView?.setNeedsDisplay()
+    }
+    
+    private func setupMetalIfNeeded() {
+        guard useMetalRendering else { return }
+        guard !isMetalSetup else { return }
+        guard superview != nil else { return }
+        
+        setupMetal()
+        setupMetalViews()
+        setupPipeline()
+        setupSampler()
+        setupBuffers()
+        
+        isMetalSetup = true
+    }
+    
+    private func setupMetal() {
+        guard let metalDevice = MTLCreateSystemDefaultDevice() else {
+            return
+        }
+        device = metalDevice
+        
+        guard let queue = device?.makeCommandQueue() else {
+            return
+        }
+        commandQueue = queue
+    }
+    
+    private func setupMetalViews() {
+        guard let device = device else { return }
+        
+        // Base Metal view (под кнопками) - рендерит контейнер
+        let baseView = MTKView(frame: bounds, device: device)
+        baseView.colorPixelFormat = .bgra8Unorm
+        baseView.clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0)
+        baseView.isOpaque = false
+        baseView.delegate = self
+        baseView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        baseView.isUserInteractionEnabled = false
+        baseView.tag = 1
+        baseView.enableSetNeedsDisplay = true
+        baseView.isPaused = true
+        
+        insertSubview(baseView, at: 0)
+        self.baseMetalView = baseView
+        
+        // Overlay Metal view (над кнопками) - рендерит линзу-индикатор
+        let overlayView = MTKView(frame: bounds, device: device)
+        overlayView.colorPixelFormat = .bgra8Unorm
+        overlayView.clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0)
+        overlayView.isOpaque = false
+        overlayView.delegate = self
+        overlayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        overlayView.isUserInteractionEnabled = false
+        overlayView.tag = 2
+        overlayView.enableSetNeedsDisplay = true
+        overlayView.isPaused = true
+        
+        addSubview(overlayView)
+        self.overlayMetalView = overlayView
+        
+        // Ensure proper z-ordering
+        bringSubviewToFront(containerView)
+        bringSubviewToFront(overlayView)
+    }
+    
+    private func setupPipeline() {
+        guard let device = device else { return }
+        
+        // Load shaders from Display bundle
+        guard let bundleURL = Bundle(for: GlassBackgroundView.self).url(forResource: "DisplayMetalBundle", withExtension: "bundle"),
+              let bundle = Bundle(url: bundleURL),
+              let metalURL = bundle.url(forResource: "default", withExtension: "metallib"),
+              let library = try? device.makeLibrary(URL: metalURL) else {
+            return
+        }
+        
+        // Geometry Pipeline
+        let geometryDescriptor = MTLRenderPipelineDescriptor()
+        geometryDescriptor.vertexFunction = library.makeFunction(name: "solidUnionVertex")
+        geometryDescriptor.fragmentFunction = library.makeFunction(name: "solidGeometryPassFragment")
+        geometryDescriptor.colorAttachments[0].pixelFormat = .rgba8Unorm
+        
+        do {
+            geometryPipelineState = try device.makeRenderPipelineState(descriptor: geometryDescriptor)
+        } catch {
+            return
+        }
+        
+        // Final Render Pipeline
+        let finalDescriptor = MTLRenderPipelineDescriptor()
+        finalDescriptor.vertexFunction = library.makeFunction(name: "solidUnionVertex")
+        finalDescriptor.fragmentFunction = library.makeFunction(name: "solidFinalRenderFragment")
+        finalDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+        finalDescriptor.colorAttachments[0].isBlendingEnabled = true
+        finalDescriptor.colorAttachments[0].sourceRGBBlendFactor = .one
+        finalDescriptor.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+        finalDescriptor.colorAttachments[0].sourceAlphaBlendFactor = .one
+        finalDescriptor.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        
+        do {
+            finalRenderPipelineState = try device.makeRenderPipelineState(descriptor: finalDescriptor)
+        } catch {
+            return
+        }
+        
+        // Background Pipeline
+        let backgroundDescriptor = MTLRenderPipelineDescriptor()
+        backgroundDescriptor.vertexFunction = library.makeFunction(name: "solidBackgroundVertex")
+        backgroundDescriptor.fragmentFunction = library.makeFunction(name: "solidBackgroundFragment")
+        backgroundDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+        backgroundDescriptor.colorAttachments[0].isBlendingEnabled = true
+        backgroundDescriptor.colorAttachments[0].sourceRGBBlendFactor = .one
+        backgroundDescriptor.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+        backgroundDescriptor.colorAttachments[0].sourceAlphaBlendFactor = .one
+        backgroundDescriptor.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
+        
+        do {
+            backgroundPipelineState = try device.makeRenderPipelineState(descriptor: backgroundDescriptor)
+        } catch {
+            return
+        }
+        
+        // Blur Compute Pipelines
+        guard let blurHorizontalFunction = library.makeFunction(name: "gaussianBlurHorizontal"),
+              let blurVerticalFunction = library.makeFunction(name: "gaussianBlurVertical") else {
+            return
+        }
+        
+        do {
+            blurHorizontalPipelineState = try device.makeComputePipelineState(function: blurHorizontalFunction)
+            blurVerticalPipelineState = try device.makeComputePipelineState(function: blurVerticalFunction)
+        } catch {
+            return
+        }
+    }
+    
+    private func setupBuffers() {
+        guard let device = device else { return }
+        
+        let shapeDataSize = kMaxShapes * kFloatsPerShape * MemoryLayout<Float>.stride
+        shapeDataBuffer = device.makeBuffer(length: shapeDataSize, options: .storageModeShared)
+        
+        geometryUniformsBuffer = device.makeBuffer(
+            length: MemoryLayout<GeometryUniforms>.stride,
+            options: .storageModeShared
+        )
+        
+        renderUniformsBuffer = device.makeBuffer(
+            length: MemoryLayout<RenderUniforms>.stride,
+            options: .storageModeShared
+        )
+        
+        blurParamsBuffer = device.makeBuffer(
+            length: MemoryLayout<BlurParams>.stride,
+            options: .storageModeShared
+        )
+        
+        // Overlay Buffers
+        overlayShapeBuffer = device.makeBuffer(length: shapeDataSize, options: .storageModeShared)
+        
+        overlayGeometryUniformsBuffer = device.makeBuffer(
+            length: MemoryLayout<GeometryUniforms>.stride,
+            options: .storageModeShared
+        )
+        
+        overlayRenderUniformsBuffer = device.makeBuffer(
+            length: MemoryLayout<RenderUniforms>.stride,
+            options: .storageModeShared
+        )
+    }
+    
+    private func setupSampler() {
+        guard let device = device else { return }
+        
+        let samplerDescriptor = MTLSamplerDescriptor()
+        samplerDescriptor.minFilter = .linear
+        samplerDescriptor.magFilter = .linear
+        samplerDescriptor.sAddressMode = .clampToEdge
+        samplerDescriptor.tAddressMode = .clampToEdge
+        
+        textureSampler = device.makeSamplerState(descriptor: samplerDescriptor)
+    }
+    
+    // MARK: - Texture Creation
+    
+    private func createTextures() {
+        guard let device = device, let baseMetalView = baseMetalView else { return }
+        
+        let width = Int(baseMetalView.drawableSize.width)
+        let height = Int(baseMetalView.drawableSize.height)
+        
+        guard width > 0, height > 0 else { return }
+        
+        let newSize = CGSize(width: width, height: height)
+        guard newSize != lastTextureSize else { return }
+        lastTextureSize = newSize
+        
+        // Geometry texture
+        let geometryDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        geometryDescriptor.usage = [.renderTarget, .shaderRead]
+        geometryDescriptor.storageMode = .private
+        geometryTexture = device.makeTexture(descriptor: geometryDescriptor)
+        
+        // Background capture using IOSurface (zero-copy)
+        if backgroundCapture == nil {
+            backgroundCapture = IOSurfaceBackedTextureCapture()
+        }
+        backgroundCapture?.resize(width: width, height: height, device: device)
+        
+        // Blur intermediate texture
+        let blurIntermediateDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        blurIntermediateDescriptor.usage = [.shaderRead, .shaderWrite]
+        blurIntermediateDescriptor.storageMode = .private
+        blurIntermediateTexture = device.makeTexture(descriptor: blurIntermediateDescriptor)
+        
+        // Blurred background texture
+        let blurredDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        blurredDescriptor.usage = [.shaderRead, .shaderWrite]
+        blurredDescriptor.storageMode = .private
+        blurredBackgroundTexture = device.makeTexture(descriptor: blurredDescriptor)
+        
+        // Base result texture
+        let baseResultDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        baseResultDescriptor.usage = [.renderTarget, .shaderRead]
+        baseResultDescriptor.storageMode = .private
+        baseResultTexture = device.makeTexture(descriptor: baseResultDescriptor)
+        
+        // Overlay geometry texture
+        let overlayGeometryDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        overlayGeometryDescriptor.usage = [.renderTarget, .shaderRead]
+        overlayGeometryDescriptor.storageMode = .private
+        overlayGeometryTexture = device.makeTexture(descriptor: overlayGeometryDescriptor)
+        
+        // Content capture using IOSurface (zero-copy)
+        if contentCapture == nil {
+            contentCapture = IOSurfaceBackedTextureCapture()
+        }
+        contentCapture?.resize(width: width, height: height, device: device)
+        
+        // Composite texture
+        let compositeDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm,
+            width: width,
+            height: height,
+            mipmapped: false
+        )
+        compositeDescriptor.usage = [.renderTarget, .shaderRead]
+        compositeDescriptor.storageMode = .private
+        compositeTexture = device.makeTexture(descriptor: compositeDescriptor)
+        
+        needsBackgroundUpdate = true
+        needsContentUpdate = true
+    }
+    
+    // MARK: - Background Capture
+    
+    public func setNeedsBackgroundUpdate() {
+        needsBackgroundUpdate = true
+        baseMetalView?.setNeedsDisplay()
+    }
+    
+    private func captureBackgroundIfNeeded() {
+        guard needsBackgroundUpdate else { return }
+        needsBackgroundUpdate = false
+        captureBackground()
+    }
+    
+    private func captureBackground() {
+        guard let backgroundCapture = backgroundCapture,
+              let superview = superview else { return }
+        
+        let scale = UIScreen.main.scale
+        
+        var frameInWindow: CGRect = .zero
+        
+        if #available(iOS 17.0, *) {
+            frameInWindow = self.frame(in: window!) ?? .zero
+        }
+        
+        backgroundCapture.render(
+            superview.window!.layer,
+            in: frameInWindow,
+            scale: scale,
+            hidingViews: [self]
+        )
+    }
+    
+    private func captureContentIfNeeded() {
+        guard needsContentUpdate else { return }
+        needsContentUpdate = false
+        captureContent()
+    }
+    
+    private func captureContent() {
+        guard let contentCapture = contentCapture else { return }
+        
+        let scale = UIScreen.main.scale
+        
+        contentCapture.render(
+            contentView.layer,
+            in: CGRect(
+                origin: CGPoint(x: -contentView.frame.origin.x, y: -contentView.frame.origin.y),
+                size: contentView.bounds.size
+            ),
+            scale: scale
+        )
+    }
+    
+    // MARK: - Shape Updates
+    
+    private func updateShapesFromParams() {
+        guard let params = params else { return }
+        guard useMetalRendering else { return }
+        guard let baseMetalView = baseMetalView else { return }
+        
+        let scale = UIScreen.main.scale
+        let width = Float(baseMetalView.drawableSize.width)
+        let height = Float(baseMetalView.drawableSize.height)
+        
+        // Container shape (base layer)
+        let containerCenter = SIMD2<Float>(width / 2, height / 2)
+        let containerSize = SIMD2<Float>(width, height)
+        let containerCornerRadius = Float(params.size.height * 0.5 * scale)
+        
+        let containerShape = LiquidGlassShape(
+            type: .squircle,
+            center: containerCenter,
+            size: containerSize,
+            cornerRadius: containerCornerRadius,
+            layer: .base
+        )
+        baseShapes = [containerShape]
+        
+        // Lens indicator shape (overlay layer)
+        let selectionX = params.selectionX
+        let selectionWidth = params.selectionWidth
+        let lensFrame = CGRect(
+            x: max(0.0, min(selectionX, params.size.width - selectionWidth)),
+            y: 0.0,
+            width: selectionWidth,
+            height: params.size.height
+        ).insetBy(dx: 4.0, dy: 4.0)
+        
+        if params.isLifted {
+            let liftedInset: CGFloat = -2.0
+            let effectiveLensFrame = lensFrame.insetBy(dx: liftedInset, dy: liftedInset)
             
-            let legacyContentMaskView = UIView()
-            legacyContentMaskView.backgroundColor = .white
-            self.legacyContentMaskView = legacyContentMaskView
-            self.contentView.mask = legacyContentMaskView
+            let lensCenter = SIMD2<Float>(
+                Float((effectiveLensFrame.midX) * scale),
+                Float((effectiveLensFrame.midY) * scale)
+            )
+            let lensSize = SIMD2<Float>(
+                Float(effectiveLensFrame.width * scale),
+                Float(effectiveLensFrame.height * scale)
+            )
+            let lensCornerRadius = Float(effectiveLensFrame.height * 0.5 * scale)
             
-            if let filter = CALayer.luminanceToAlpha() {
-                legacyContentMaskView.layer.filters = [filter]
+            let stretchScale = lensStretchController?.stretchScaleSIMD ?? SIMD2<Float>(1, 1)
+            let stretchOffset = lensStretchController?.stretchOffsetSIMD ?? .zero
+            
+            let lensShape = LiquidGlassShape(
+                type: .ellipse,
+                center: lensCenter,
+                size: lensSize,
+                cornerRadius: lensCornerRadius,
+                stretchScale: stretchScale,
+                stretchOffset: stretchOffset,
+                layer: .overlay
+            )
+            overlayShapes = [lensShape]
+        } else {
+            overlayShapes = []
+        }
+        
+        // Update view size for stretch controller
+        lensStretchController?.viewSize = params.size
+        
+        updateShapeBuffer()
+        updateOverlayShapeBuffer()
+        updateUniforms()
+    }
+    
+    private func updateShapeBuffer() {
+        guard let shapeDataBuffer = shapeDataBuffer else { return }
+        
+        var shapeData: [Float] = []
+        for shape in baseShapes {
+            shapeData.append(contentsOf: shape.asFloatArray)
+        }
+        
+        while shapeData.count < kMaxShapes * kFloatsPerShape {
+            shapeData.append(0)
+        }
+        
+        _ = shapeData.withUnsafeBytes { ptr in
+            memcpy(shapeDataBuffer.contents(), ptr.baseAddress!, ptr.count)
+        }
+    }
+    
+    private func updateOverlayShapeBuffer() {
+        guard let overlayShapeBuffer = overlayShapeBuffer else { return }
+        
+        if !overlayShapes.isEmpty {
+            var floatData: [Float] = []
+            for shape in overlayShapes {
+                floatData.append(contentsOf: shape.asFloatArray)
             }
             
-            let legacyContentMaskBlobView = UIImageView()
-            self.legacyContentMaskBlobView = legacyContentMaskBlobView
-            legacyContentMaskView.addSubview(legacyContentMaskBlobView)
+            while floatData.count < kMaxShapes * kFloatsPerShape {
+                floatData.append(0)
+            }
             
-            self.containerView.addSubview(self.contentView)
+            let dataSize = floatData.count * MemoryLayout<Float>.stride
+            if dataSize <= overlayShapeBuffer.length {
+                memcpy(overlayShapeBuffer.contents(), &floatData, dataSize)
+            }
+        }
+    }
+    
+    private func updateUniforms() {
+        guard let baseMetalView = baseMetalView,
+              let geometryUniformsBuffer = geometryUniformsBuffer,
+              let renderUniformsBuffer = renderUniformsBuffer else { return }
+        
+        let width = Float(baseMetalView.drawableSize.width)
+        let height = Float(baseMetalView.drawableSize.height)
+        let size = SIMD2<Float>(width, height)
+        
+        let isDark = params?.isDark ?? false
+        
+        // Update container glass settings based on theme
+        var containerGlass = containerGlassSettings
+        if isDark {
+            containerGlass = containerGlass.copyWith(glassColor: SIMD4<Float>(0, 0, 0, 0.5))
+        }
+        
+        var geometryUniforms = GeometryUniforms(
+            size: size,
+            refractiveIndex: containerGlass.refractiveIndex,
+            thickness: containerGlass.effectiveThickness,
+            blend: containerGlass.blend,
+            numShapes: baseShapes.count
+        )
+        memcpy(
+            geometryUniformsBuffer.contents(),
+            &geometryUniforms,
+            MemoryLayout<GeometryUniforms>.stride
+        )
+        
+        var renderUniforms = RenderUniforms(
+            size: size,
+            geometryOffset: .zero,
+            geometrySize: size,
+            glassColor: containerGlass.effectiveGlassColor,
+            refractiveIndex: containerGlass.refractiveIndex,
+            chromaticAberration: containerGlass.effectiveChromaticAberration,
+            thickness: containerGlass.effectiveThickness,
+            lightIntensity: containerGlass.effectiveLightIntensity,
+            ambientStrength: containerGlass.effectiveAmbientStrength,
+            saturation: containerGlass.effectiveSaturation,
+            blur: containerGlass.effectiveBlur,
+            lightDirection: containerGlass.lightDirection,
+            shadowRadius: containerGlass.effectiveShadowRadius,
+            shadowOpacity: containerGlass.effectiveShadowOpacity,
+            shadowOffset: containerGlass.effectiveShadowOffset,
+            shadowSpread: containerGlass.effectiveShadowSpread,
+            shadowSoftness: containerGlass.effectiveShadowSoftness,
+            shadowSampleQuality: Float(containerGlass.shadowSampleQuality),
+            numShapes: Float(baseShapes.count),
+            blend: containerGlass.blend
+        )
+        memcpy(
+            renderUniformsBuffer.contents(),
+            &renderUniforms,
+            MemoryLayout<RenderUniforms>.stride
+        )
+        
+        updateOverlayUniforms(size: size)
+    }
+    
+    private func updateOverlayUniforms(size: SIMD2<Float>) {
+        guard let overlayGeometryUniformsBuffer = overlayGeometryUniformsBuffer,
+              let overlayRenderUniformsBuffer = overlayRenderUniformsBuffer else { return }
+        
+        let indicatorGlass = indicatorGlassSettings
+        let isLifted = params?.isLifted ?? false
+        let visibility: Float = isLifted ? 1.0 : 0.0
+        
+        var overlayGeometryUniforms = GeometryUniforms(
+            size: size,
+            refractiveIndex: indicatorGlass.refractiveIndex,
+            thickness: indicatorGlass.effectiveThickness * visibility,
+            blend: indicatorGlass.blend,
+            numShapes: overlayShapes.count
+        )
+        memcpy(
+            overlayGeometryUniformsBuffer.contents(),
+            &overlayGeometryUniforms,
+            MemoryLayout<GeometryUniforms>.stride
+        )
+        
+        // Calculate lens center from first overlay shape
+        var lensCenter = SIMD2<Float>(0.5, 0.5)
+        if let firstShape = overlayShapes.first {
+            lensCenter = SIMD2<Float>(
+                firstShape.centerX / size.x,
+                firstShape.centerY / size.y
+            )
+        }
+        
+        var overlayRenderUniforms = RenderUniforms(
+            size: size,
+            geometryOffset: .zero,
+            geometrySize: size,
+            glassColor: SIMD4<Float>(
+                indicatorGlass.glassColor.x,
+                indicatorGlass.glassColor.y,
+                indicatorGlass.glassColor.z,
+                indicatorGlass.glassColor.w * visibility
+            ),
+            refractiveIndex: indicatorGlass.refractiveIndex,
+            chromaticAberration: indicatorGlass.effectiveChromaticAberration * visibility,
+            thickness: indicatorGlass.effectiveThickness * visibility,
+            lightIntensity: indicatorGlass.effectiveLightIntensity * visibility,
+            ambientStrength: indicatorGlass.effectiveAmbientStrength,
+            saturation: indicatorGlass.effectiveSaturation,
+            blur: 0,
+            lightDirection: indicatorGlass.lightDirection,
+            shadowRadius: indicatorGlass.effectiveShadowRadius * visibility,
+            shadowOpacity: indicatorGlass.effectiveShadowOpacity * visibility,
+            shadowOffset: indicatorGlass.effectiveShadowOffset * visibility,
+            shadowSpread: indicatorGlass.effectiveShadowSpread,
+            shadowSoftness: indicatorGlass.effectiveShadowSoftness,
+            shadowSampleQuality: Float(indicatorGlass.shadowSampleQuality),
+            numShapes: Float(overlayShapes.count),
+            blend: indicatorGlass.blend,
+            magnification: indicatorGlass.magnification,
+            parallaxCompensation: indicatorGlass.parallaxCompensation,
+            lensCenter: lensCenter,
+            neutralCenter: lensCenter,
+            lensGradientEnabled: indicatorGlass.lensGradientEnabled,
+            lensGradientGrayValue: indicatorGlass.lensGradientGrayValue,
+            lensGradientIntensity: indicatorGlass.lensGradientIntensity,
+            lensGradientStart: indicatorGlass.lensGradientStart,
+            lensGradientEnd: indicatorGlass.lensGradientEnd
+        )
+        memcpy(
+            overlayRenderUniformsBuffer.contents(),
+            &overlayRenderUniforms,
+            MemoryLayout<RenderUniforms>.stride
+        )
+    }
+    
+    // MARK: - MTKViewDelegate
+    
+    public func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
+        createTextures()
+        setNeedsBackgroundUpdate()
+        updateShapesFromParams()
+    }
+    
+    public func draw(in view: MTKView) {
+        if view.tag == 1 {
+            drawBase(in: view)
+        } else if view.tag == 2 {
+            drawOverlay(in: view)
+        }
+    }
+    
+    // MARK: - Base Layer Rendering
+    
+    private func drawBase(in view: MTKView) {
+        guard let drawable = view.currentDrawable,
+              let commandQueue = commandQueue,
+              let commandBuffer = commandQueue.makeCommandBuffer(),
+              let geometryTexture = geometryTexture,
+              let backgroundTexture = backgroundCapture?.texture,
+              let blurIntermediateTexture = blurIntermediateTexture,
+              let blurredBackgroundTexture = blurredBackgroundTexture,
+              let baseResultTexture = baseResultTexture,
+              let geometryPipelineState = geometryPipelineState,
+              let finalRenderPipelineState = finalRenderPipelineState,
+              let backgroundPipelineState = backgroundPipelineState,
+              let blurHorizontalPipelineState = blurHorizontalPipelineState,
+              let blurVerticalPipelineState = blurVerticalPipelineState,
+              let shapeDataBuffer = shapeDataBuffer,
+              let geometryUniformsBuffer = geometryUniformsBuffer,
+              let renderUniformsBuffer = renderUniformsBuffer,
+              let blurParamsBuffer = blurParamsBuffer,
+              let textureSampler = textureSampler else {
+            return
+        }
+        
+        captureBackgroundIfNeeded()
+        updateUniforms()
+        
+        let effectiveBlur = containerGlassSettings.effectiveBlur
+        let width = Int(view.drawableSize.width)
+        let height = Int(view.drawableSize.height)
+        
+        // PASS 0: Blur Pass
+        if effectiveBlur > 0.01 {
+            var blurParams = BlurParams(sigma: effectiveBlur, textureSize: (width, height))
+            memcpy(blurParamsBuffer.contents(), &blurParams, MemoryLayout<BlurParams>.stride)
             
-            let legacyLiftedContentBlobMaskView = UIImageView()
-            self.legacyLiftedContentBlobMaskView = legacyLiftedContentBlobMaskView
-            self.liftedContainerView.mask = legacyLiftedContentBlobMaskView
+            let threadGroupSize = MTLSize(width: 16, height: 16, depth: 1)
+            let threadGroups = MTLSize(
+                width: (width + threadGroupSize.width - 1) / threadGroupSize.width,
+                height: (height + threadGroupSize.height - 1) / threadGroupSize.height,
+                depth: 1
+            )
             
-            self.containerView.addSubview(self.liftedContainerView)
+            if let computeEncoder = commandBuffer.makeComputeCommandEncoder() {
+                computeEncoder.setComputePipelineState(blurHorizontalPipelineState)
+                computeEncoder.setTexture(backgroundTexture, index: 0)
+                computeEncoder.setTexture(blurIntermediateTexture, index: 1)
+                computeEncoder.setBuffer(blurParamsBuffer, offset: 0, index: 0)
+                computeEncoder.dispatchThreadgroups(threadGroups, threadsPerThreadgroup: threadGroupSize)
+                computeEncoder.endEncoding()
+            }
+            
+            if let computeEncoder = commandBuffer.makeComputeCommandEncoder() {
+                computeEncoder.setComputePipelineState(blurVerticalPipelineState)
+                computeEncoder.setTexture(blurIntermediateTexture, index: 0)
+                computeEncoder.setTexture(blurredBackgroundTexture, index: 1)
+                computeEncoder.setBuffer(blurParamsBuffer, offset: 0, index: 0)
+                computeEncoder.dispatchThreadgroups(threadGroups, threadsPerThreadgroup: threadGroupSize)
+                computeEncoder.endEncoding()
+            }
+        }
+        
+        // PASS 1: Base Geometry Pass
+        let baseGeometryPassDescriptor = MTLRenderPassDescriptor()
+        baseGeometryPassDescriptor.colorAttachments[0].texture = geometryTexture
+        baseGeometryPassDescriptor.colorAttachments[0].loadAction = .clear
+        baseGeometryPassDescriptor.colorAttachments[0].storeAction = .store
+        baseGeometryPassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        
+        if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: baseGeometryPassDescriptor) {
+            encoder.setRenderPipelineState(geometryPipelineState)
+            encoder.setFragmentBuffer(geometryUniformsBuffer, offset: 0, index: 0)
+            encoder.setFragmentBuffer(shapeDataBuffer, offset: 0, index: 1)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        
+        // PASS 2: Base Glass Render → baseResultTexture
+        let baseResultPassDescriptor = MTLRenderPassDescriptor()
+        baseResultPassDescriptor.colorAttachments[0].texture = baseResultTexture
+        baseResultPassDescriptor.colorAttachments[0].loadAction = .clear
+        baseResultPassDescriptor.colorAttachments[0].storeAction = .store
+        baseResultPassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        
+        if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: baseResultPassDescriptor) {
+            encoder.setRenderPipelineState(backgroundPipelineState)
+            encoder.setFragmentTexture(backgroundTexture, index: 0)
+            encoder.setFragmentSamplerState(textureSampler, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            
+            encoder.setRenderPipelineState(finalRenderPipelineState)
+            encoder.setFragmentBuffer(renderUniformsBuffer, offset: 0, index: 0)
+            encoder.setFragmentBuffer(shapeDataBuffer, offset: 0, index: 1)
+            encoder.setFragmentTexture(geometryTexture, index: 1)
+            encoder.setFragmentTexture(effectiveBlur > 0.01 ? blurredBackgroundTexture : backgroundTexture, index: 2)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        
+        // PASS 3: Render to drawable
+        guard let finalPassDescriptor = view.currentRenderPassDescriptor else { return }
+        
+        if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: finalPassDescriptor) {
+            encoder.setRenderPipelineState(finalRenderPipelineState)
+            encoder.setFragmentSamplerState(textureSampler, index: 0)
+            encoder.setFragmentBuffer(renderUniformsBuffer, offset: 0, index: 0)
+            encoder.setFragmentBuffer(shapeDataBuffer, offset: 0, index: 1)
+            encoder.setFragmentTexture(geometryTexture, index: 1)
+            encoder.setFragmentTexture(effectiveBlur > 0.01 ? blurredBackgroundTexture : backgroundTexture, index: 2)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        
+        // PASS 4: Create composite for lens
+        captureContentIfNeeded()
+        
+        if let compositeTexture = compositeTexture, let contentTexture = contentCapture?.texture {
+            let compositePassDescriptor = MTLRenderPassDescriptor()
+            compositePassDescriptor.colorAttachments[0].texture = compositeTexture
+            compositePassDescriptor.colorAttachments[0].loadAction = .clear
+            compositePassDescriptor.colorAttachments[0].storeAction = .store
+            compositePassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            
+            if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: compositePassDescriptor) {
+                encoder.setRenderPipelineState(backgroundPipelineState)
+                encoder.setFragmentTexture(baseResultTexture, index: 0)
+                encoder.setFragmentSamplerState(textureSampler, index: 0)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                
+                encoder.setFragmentTexture(contentTexture, index: 0)
+                encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                encoder.endEncoding()
+            }
+        }
+        
+        commandBuffer.present(drawable)
+        commandBuffer.commit()
+    }
+    
+    // MARK: - Overlay Layer Rendering
+    
+    private func drawOverlay(in view: MTKView) {
+        guard overlayShapes.count > 0 else {
+            // Clear if no overlay shapes
+            guard let drawable = view.currentDrawable,
+                  let commandQueue = commandQueue,
+                  let commandBuffer = commandQueue.makeCommandBuffer(),
+                  let finalPassDescriptor = view.currentRenderPassDescriptor else { return }
+            
+            if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: finalPassDescriptor) {
+                encoder.endEncoding()
+            }
+            
+            commandBuffer.present(drawable)
+            commandBuffer.commit()
+            return
+        }
+        
+        guard let drawable = view.currentDrawable,
+              let commandQueue = commandQueue,
+              let commandBuffer = commandQueue.makeCommandBuffer(),
+              let compositeTexture = compositeTexture,
+              let overlayGeometryTexture = overlayGeometryTexture,
+              let geometryPipelineState = geometryPipelineState,
+              let finalRenderPipelineState = finalRenderPipelineState,
+              let overlayShapeBuffer = overlayShapeBuffer,
+              let overlayGeometryUniformsBuffer = overlayGeometryUniformsBuffer,
+              let overlayRenderUniformsBuffer = overlayRenderUniformsBuffer,
+              let textureSampler = textureSampler else {
+            return
+        }
+        
+        let width = Int(view.drawableSize.width)
+        let height = Int(view.drawableSize.height)
+        
+        guard width > 0, height > 0 else { return }
+        
+        // PASS 1: Overlay Geometry Pass
+        let overlayGeometryPassDescriptor = MTLRenderPassDescriptor()
+        overlayGeometryPassDescriptor.colorAttachments[0].texture = overlayGeometryTexture
+        overlayGeometryPassDescriptor.colorAttachments[0].loadAction = .clear
+        overlayGeometryPassDescriptor.colorAttachments[0].storeAction = .store
+        overlayGeometryPassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        
+        if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: overlayGeometryPassDescriptor) {
+            encoder.setRenderPipelineState(geometryPipelineState)
+            encoder.setFragmentBuffer(overlayGeometryUniformsBuffer, offset: 0, index: 0)
+            encoder.setFragmentBuffer(overlayShapeBuffer, offset: 0, index: 1)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        
+        // PASS 2: Overlay Glass Final Render
+        guard let finalPassDescriptor = view.currentRenderPassDescriptor else { return }
+        
+        if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: finalPassDescriptor) {
+            encoder.setRenderPipelineState(finalRenderPipelineState)
+            encoder.setFragmentBuffer(overlayRenderUniformsBuffer, offset: 0, index: 0)
+            encoder.setFragmentBuffer(overlayShapeBuffer, offset: 0, index: 1)
+            encoder.setFragmentTexture(compositeTexture, index: 0)
+            encoder.setFragmentTexture(overlayGeometryTexture, index: 1)
+            encoder.setFragmentTexture(compositeTexture, index: 2)
+            encoder.setFragmentSamplerState(textureSampler, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+        }
+        
+        commandBuffer.present(drawable)
+        commandBuffer.commit()
+    }
+    
+    // MARK: - Public Stretch Methods
+    
+    public func startLensInteraction() {
+        guard useMetalRendering else { return }
+        lensStretchController?.handleTouchBegan()
+    }
+    
+    public func updateLensStretchTranslation(_ translation: CGPoint) {
+        guard useMetalRendering else { return }
+        lensStretchController?.handleDrag(translation: CGSize(width: translation.x, height: 0))
+    }
+    
+    public func endLensInteraction() {
+        guard useMetalRendering else { return }
+        lensStretchController?.handleTouchEnded()
+    }
+    
+    // MARK: - Lifecycle
+    
+    public override func didMoveToSuperview() {
+        super.didMoveToSuperview()
+        
+        if superview != nil && useMetalRendering {
+            setupMetalIfNeeded()
+            createTextures()
+            setNeedsBackgroundUpdate()
+        }
+    }
+    
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        
+        if isMetalSetup {
+            baseMetalView?.frame = bounds
+            overlayMetalView?.frame = bounds
+            createTextures()
+            setNeedsBackgroundUpdate()
+            updateShapesFromParams()
+            
+            bringSubviewToFront(containerView)
+            if let overlayMetalView = overlayMetalView {
+                bringSubviewToFront(overlayMetalView)
+            }
         }
     }
 
@@ -331,25 +1314,36 @@ public final class LiquidLensView: UIView {
         transition.setFrame(view: self.liftedContainerView, frame: CGRect(origin: CGPoint(), size: params.size))
 
         let baseLensFrame = CGRect(origin: CGPoint(x: max(0.0, min(params.selectionX, params.size.width - params.selectionWidth)), y: 0.0), size: CGSize(width: params.selectionWidth, height: params.size.height))
-        self.updateLens(params: LensParams(baseFrame: baseLensFrame, isLifted: params.isLifted), animated: !transition.animation.isImmediate)
         
-        if let legacyContentMaskView = self.legacyContentMaskView {
-            transition.setFrame(view: legacyContentMaskView, frame: CGRect(origin: CGPoint(), size: params.size))
-        }
-        if let legacyContentMaskBlobView = self.legacyContentMaskBlobView, let legacyLiftedContentBlobMaskView = self.legacyLiftedContentBlobMaskView, let legacySelectionView = self.legacySelectionView {
-            let lensFrame = baseLensFrame.insetBy(dx: 4.0, dy: 4.0)
-            let effectiveLensFrame = lensFrame.insetBy(dx: params.isLifted ? -2.0 : 0.0, dy: params.isLifted ? -2.0 : 0.0)
-            
-            if legacyContentMaskBlobView.image?.size.height != lensFrame.height {
-                legacyContentMaskBlobView.image = generateStretchableFilledCircleImage(diameter: lensFrame.height, color: .black)
-                legacyLiftedContentBlobMaskView.image = legacyContentMaskBlobView.image
-                legacySelectionView.image = generateStretchableFilledCircleImage(diameter: lensFrame.height, color: .white)?.withRenderingMode(.alwaysTemplate)
+        if useMetalRendering {
+            // Update Metal rendering
+            updateShapesFromParams()
+            needsContentUpdate = true
+            baseMetalView?.setNeedsDisplay()
+            overlayMetalView?.setNeedsDisplay()
+        } else if lensView != nil {
+            // iOS 26+ native lens
+            self.updateLens(params: LensParams(baseFrame: baseLensFrame, isLifted: params.isLifted), animated: !transition.animation.isImmediate)
+        } else {
+            // Legacy fallback
+            if let legacyContentMaskView = self.legacyContentMaskView {
+                transition.setFrame(view: legacyContentMaskView, frame: CGRect(origin: CGPoint(), size: params.size))
             }
-            transition.setFrame(view: legacyContentMaskBlobView, frame: effectiveLensFrame)
-            transition.setFrame(view: legacyLiftedContentBlobMaskView, frame: effectiveLensFrame)
-            
-            legacySelectionView.tintColor = UIColor(white: params.isDark ? 1.0 : 0.0, alpha: params.isDark ? 0.1 : 0.075)
-            transition.setFrame(view: legacySelectionView, frame: effectiveLensFrame)
+            if let legacyContentMaskBlobView = self.legacyContentMaskBlobView, let legacyLiftedContentBlobMaskView = self.legacyLiftedContentBlobMaskView, let legacySelectionView = self.legacySelectionView {
+                let lensFrame = baseLensFrame.insetBy(dx: 4.0, dy: 4.0)
+                let effectiveLensFrame = lensFrame.insetBy(dx: params.isLifted ? -2.0 : 0.0, dy: params.isLifted ? -2.0 : 0.0)
+                
+                if legacyContentMaskBlobView.image?.size.height != lensFrame.height {
+                    legacyContentMaskBlobView.image = generateStretchableFilledCircleImage(diameter: lensFrame.height, color: .black)
+                    legacyLiftedContentBlobMaskView.image = legacyContentMaskBlobView.image
+                    legacySelectionView.image = generateStretchableFilledCircleImage(diameter: lensFrame.height, color: .white)?.withRenderingMode(.alwaysTemplate)
+                }
+                transition.setFrame(view: legacyContentMaskBlobView, frame: effectiveLensFrame)
+                transition.setFrame(view: legacyLiftedContentBlobMaskView, frame: effectiveLensFrame)
+                
+                legacySelectionView.tintColor = UIColor(white: params.isDark ? 1.0 : 0.0, alpha: params.isDark ? 0.1 : 0.075)
+                transition.setFrame(view: legacySelectionView, frame: effectiveLensFrame)
+            }
         }
 
         transition.setFrame(view: self.restingBackgroundView, frame: CGRect(origin: CGPoint(), size: params.size))
@@ -362,7 +1356,11 @@ public final class LiquidLensView: UIView {
                     guard let self else {
                         return
                     }
-                    self.updateLiftedLensPosition()
+                    if self.useMetalRendering {
+                        self.overlayMetalView?.setNeedsDisplay()
+                    } else {
+                        self.updateLiftedLensPosition()
+                    }
                 })
             }
         } else if let liftedDisplayLink = self.liftedDisplayLink {

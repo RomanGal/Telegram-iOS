@@ -252,31 +252,31 @@ final class LiquidGlassTabBar: UIView {
         extraButtonView?.removeFromSuperview()
         extraButtonView = nil
         
-        guard let extra = extraButton else { return }
+//        guard let extra = extraButton else { return }
         
-        var buttonConfig = UIButton.Configuration.plain()
-        buttonConfig.image = UIImage(systemName: extra.icon)
-        buttonConfig.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-            pointSize: 24,
-            weight: .medium
-        )
-        buttonConfig.baseForegroundColor = .label
+//        var buttonConfig = UIButton.Configuration.plain()
+//        buttonConfig.image = UIImage(systemName: extra.icon)
+//        buttonConfig.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
+//            pointSize: 24,
+//            weight: .medium
+//        )
+//        buttonConfig.baseForegroundColor = .label
         
-        let button = UIButton(configuration: buttonConfig)
-        button.translatesAutoresizingMaskIntoConstraints = false
-        button.accessibilityLabel = extra.label
-        button.addTarget(self, action: #selector(extraButtonTapped), for: .touchUpInside)
-        
-        addSubview(button)
-        extraButtonView = button
-        
-        NSLayoutConstraint.activate([
-            button.leadingAnchor.constraint(equalTo: tabsContainer.trailingAnchor, constant: settings.spacing),
-            button.trailingAnchor.constraint(equalTo: trailingAnchor),
-            button.centerYAnchor.constraint(equalTo: centerYAnchor),
-            button.widthAnchor.constraint(equalToConstant: extra.size),
-            button.heightAnchor.constraint(equalToConstant: extra.size),
-        ])
+//        let button = UIButton(configuration: buttonConfig)
+//        button.translatesAutoresizingMaskIntoConstraints = false
+//        button.accessibilityLabel = extra.label
+//        button.addTarget(self, action: #selector(extraButtonTapped), for: .touchUpInside)
+//        
+//        addSubview(button)
+//        extraButtonView = button
+//        
+//        NSLayoutConstraint.activate([
+//            button.leadingAnchor.constraint(equalTo: tabsContainer.trailingAnchor, constant: settings.spacing),
+//            button.trailingAnchor.constraint(equalTo: trailingAnchor),
+//            button.centerYAnchor.constraint(equalTo: centerYAnchor),
+//            button.widthAnchor.constraint(equalToConstant: extra.size),
+//            button.heightAnchor.constraint(equalToConstant: extra.size),
+//        ])
     }
     
     private func updateLayout() {
@@ -696,8 +696,8 @@ private class TabItemView: UIView {
         }
         
         let updateBlock = {
-            self.iconImageView.tintColor = effectivelySelected ? .tintColor : .label
-            self.labelView.textColor = effectivelySelected ? .tintColor : .label
+//            self.iconImageView.tintColor = effectivelySelected ? .tintColor : .label
+//            self.labelView.textColor = effectivelySelected ? .tintColor : .label
             self.labelView.font = effectivelySelected ? .systemFont(ofSize: 11, weight: .semibold) : .systemFont(ofSize: 11, weight: .medium)
             
             // Animate selection background (только если не скрыт принудительно)
@@ -760,8 +760,8 @@ private class TabItemView: UIView {
     /// Временно перекрашивает кнопку в tint color (для snapshot)
     func setForceTinted(_ tinted: Bool) {
         isForceTinted = tinted
-        iconImageView.tintColor = tinted ? .tintColor : (isSelected && !isForceUnselectedAppearance ? .tintColor : .label)
-        labelView.textColor = tinted ? .tintColor : (isSelected && !isForceUnselectedAppearance ? .tintColor : .label)
+//        iconImageView.tintColor = tinted ? .tintColor : (isSelected && !isForceUnselectedAppearance ? .tintColor : .label)
+//        labelView.textColor = tinted ? .tintColor : (isSelected && !isForceUnselectedAppearance ? .tintColor : .label)
     }
     
     // MARK: - Force Unselected Appearance (для drag gesture)
@@ -774,7 +774,7 @@ private class TabItemView: UIView {
         guard isForceUnselectedAppearance != unselected else { return }
         isForceUnselectedAppearance = unselected
         
-        let targetColor: UIColor = (isSelected && !unselected) ? .tintColor : .label
+//        let targetColor: UIColor = (isSelected && !unselected) ? .tintColor : .label
         let targetFont: UIFont = (isSelected && !unselected) ? .systemFont(ofSize: 11, weight: .semibold) : .systemFont(ofSize: 11, weight: .medium)
         
         // Обновляем иконку (fill vs regular) только если не в принудительном режиме
@@ -786,8 +786,8 @@ private class TabItemView: UIView {
         }
         
         let updateBlock = {
-            self.iconImageView.tintColor = targetColor
-            self.labelView.textColor = targetColor
+//            self.iconImageView.tintColor = targetColor
+//            self.labelView.textColor = targetColor
             self.labelView.font = targetFont
             
             // Обновляем иконку

@@ -82,14 +82,14 @@ final class LiquidGlassInputBar: UIView {
     }
     
     /// Изображение для кнопки attach
-    var attachButtonImage: UIImage? {
-        get { attachButton.configuration?.image }
-        set {
-            var config = attachButton.configuration
-            config?.image = newValue
-            attachButton.configuration = config
-        }
-    }
+    var attachButtonImage: UIImage? = UIImage() //{
+//        get { attachButton.configuration?.image }
+//        set {
+//            var config = attachButton.configuration
+//            config?.image = newValue
+//            attachButton.configuration = config
+//        }
+//    }
     
     /// Изображение для кнопки action (когда нет текста)
     var actionButtonEmptyImage: UIImage? = UIImage(systemName: "mic.fill") {
@@ -309,14 +309,14 @@ final class LiquidGlassInputBar: UIView {
                 duration: 0.15,
                 options: [.transitionCrossDissolve, .allowUserInteraction]
             ) {
-                var config = self.actionButton.configuration
-                config?.image = image
-                self.actionButton.configuration = config
+//                var config = self.actionButton.configuration
+//                config?.image = image
+//                self.actionButton.configuration = config
             }
         } else {
-            var config = actionButton.configuration
-            config?.image = image
-            actionButton.configuration = config
+//            var config = actionButton.configuration
+//            config?.image = image
+//            actionButton.configuration = config
         }
     }
     
@@ -554,19 +554,19 @@ final class LiquidGlassInputBar: UIView {
     }
     
     private func setupAttachButton() {
-        var config = UIButton.Configuration.plain()
-        config.baseForegroundColor = UIColor(red: 20/255.0, green: 26/255.0, blue: 30/255.0, alpha: 1.0)
-        config.image = UIImage(systemName: "paperclip")
-        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-            pointSize: 20,
-            weight: .semibold
-        )
-        
-        attachButton = UIButton(configuration: config)
-        attachButton.backgroundColor = .clear
-        attachButton.translatesAutoresizingMaskIntoConstraints = false
-        
-        addSubview(attachButton)
+//        var config = UIButton.Configuration.plain()
+//        config.baseForegroundColor = UIColor(red: 20/255.0, green: 26/255.0, blue: 30/255.0, alpha: 1.0)
+//        config.image = UIImage(systemName: "paperclip")
+//        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
+//            pointSize: 20,
+//            weight: .semibold
+//        )
+//        
+//        attachButton = UIButton(configuration: config)
+//        attachButton.backgroundColor = .clear
+//        attachButton.translatesAutoresizingMaskIntoConstraints = false
+//        
+//        addSubview(attachButton)
     }
     
     private func setupTextView() {
@@ -619,20 +619,20 @@ final class LiquidGlassInputBar: UIView {
     }
     
     private func setupActionButton() {
-        var config = UIButton.Configuration.plain()
-        config.baseForegroundColor = UIColor(red: 20/255.0, green: 26/255.0, blue: 30/255.0, alpha: 1.0)
-        config.image = UIImage(systemName: "mic.fill")
-        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
-            pointSize: 20,
-            weight: .semibold
-        )
-        
-        actionButton = UIButton(configuration: config)
-        actionButton.backgroundColor = .clear
-        actionButton.translatesAutoresizingMaskIntoConstraints = false
-        actionButton.addTarget(self, action: #selector(actionButtonTapped), for: .touchUpInside)
-        
-        addSubview(actionButton)
+//        var config = UIButton.Configuration.plain()
+//        config.baseForegroundColor = UIColor(red: 20/255.0, green: 26/255.0, blue: 30/255.0, alpha: 1.0)
+//        config.image = UIImage(systemName: "mic.fill")
+//        config.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(
+//            pointSize: 20,
+//            weight: .semibold
+//        )
+//        
+//        actionButton = UIButton(configuration: config)
+//        actionButton.backgroundColor = .clear
+//        actionButton.translatesAutoresizingMaskIntoConstraints = false
+//        actionButton.addTarget(self, action: #selector(actionButtonTapped), for: .touchUpInside)
+//        
+//        addSubview(actionButton)
     }
     
     // MARK: - Gesture Setup
@@ -805,20 +805,20 @@ final class LiquidGlassInputBar: UIView {
     }
     
     private func updateActionButtonIcon() {
-        guard let textView = textView, let actionButton = actionButton else { return }
+//        guard let textView = textView, let actionButton = actionButton else { return }
+//        
+//        let hasText = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+//        let image = hasText ? actionButtonFilledImage : actionButtonEmptyImage
+//        let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
+//        let configuredImage = image?.withConfiguration(config)
         
-        let hasText = !textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let image = hasText ? actionButtonFilledImage : actionButtonEmptyImage
-        let config = UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold)
-        let configuredImage = image?.withConfiguration(config)
-        
-        UIView.transition(
-            with: actionButton,
-            duration: 0.15,
-            options: [.transitionCrossDissolve, .allowUserInteraction]
-        ) {
-            actionButton.configuration?.image = configuredImage
-        }
+//        UIView.transition(
+//            with: actionButton,
+//            duration: 0.15,
+//            options: [.transitionCrossDissolve, .allowUserInteraction]
+//        ) {
+//            actionButton.configuration?.image = configuredImage
+//        }
     }
     
     // MARK: - Shape Data Update

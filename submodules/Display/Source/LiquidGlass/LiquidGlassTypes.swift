@@ -11,7 +11,7 @@ import simd
 // MARK: - Shape Types
 
 /// Типы форм для liquid glass эффекта
-enum LiquidGlassShapeType: Float {
+public enum LiquidGlassShapeType: Float {
     case none = 0
     case squircle = 1
     case ellipse = 2
@@ -22,7 +22,7 @@ enum LiquidGlassShapeType: Float {
 
 /// Слои для многопроходного glass рендеринга
 /// Позволяет реализовать эффект "стекло поверх стекла"
-enum LiquidGlassLayer: Int {
+public enum LiquidGlassLayer: Int {
     /// Базовый слой - рендерится первым, показывает фон
     case base = 0
     /// Overlay слой - рендерится поверх base, показывает уже преломлённый контент base слоя
@@ -38,26 +38,26 @@ enum LiquidGlassLayer: Int {
 /// Stretch применяется в SDF через инверсную трансформацию координат.
 /// Это позволяет cornerRadius корректно масштабироваться при растяжении.
 /// Используйте view.bounds (не frame) для size, чтобы избежать дублирования stretch.
-struct LiquidGlassShape {
-    var type: Float           // ShapeType
-    var centerX: Float        // Центр X (из view.center)
-    var centerY: Float        // Центр Y (из view.center)
-    var sizeW: Float          // Ширина (из view.bounds, НЕ frame!)
-    var sizeH: Float          // Высота (из view.bounds, НЕ frame!)
-    var cornerRadius: Float   // Радиус скругления
+public struct LiquidGlassShape {
+    public var type: Float           // ShapeType
+    public var centerX: Float        // Центр X (из view.center)
+    public var centerY: Float        // Центр Y (из view.center)
+    public var sizeW: Float          // Ширина (из view.bounds, НЕ frame!)
+    public var sizeH: Float          // Высота (из view.bounds, НЕ frame!)
+    public var cornerRadius: Float   // Радиус скругления
     
     // Stretch-параметры для SDF
-    var stretchScaleX: Float  // Масштаб по X (1.0 = норма)
-    var stretchScaleY: Float  // Масштаб по Y (1.0 = норма)
-    var stretchOffsetX: Float // Смещение при stretch по X
-    var stretchOffsetY: Float // Смещение при stretch по Y
+    public var stretchScaleX: Float  // Масштаб по X (1.0 = норма)
+    public var stretchScaleY: Float  // Масштаб по Y (1.0 = норма)
+    public var stretchOffsetX: Float // Смещение при stretch по X
+    public var stretchOffsetY: Float // Смещение при stretch по Y
     
     /// Слой для многопроходного рендеринга (не передаётся в шейдер)
     /// .base - рендерится первым, показывает фон
     /// .overlay - рендерится поверх, показывает уже преломлённый контент
-    var layer: LiquidGlassLayer = .base
+    public var layer: LiquidGlassLayer = .base
     
-    init(
+    public init(
         type: LiquidGlassShapeType,
         center: SIMD2<Float>,
         size: SIMD2<Float>,
@@ -81,7 +81,7 @@ struct LiquidGlassShape {
     
     /// Преобразование в массив Float для передачи в шейдер
     /// Примечание: layer не включается, т.к. это Swift-side параметр для организации passes
-    var asFloatArray: [Float] {
+    public var asFloatArray: [Float] {
         return [
             type, centerX, centerY, sizeW, sizeH, cornerRadius,
             stretchScaleX, stretchScaleY, stretchOffsetX, stretchOffsetY
@@ -92,16 +92,16 @@ struct LiquidGlassShape {
 // MARK: - Geometry Pass Uniforms
 
 /// Uniforms для geometry pass шейдера
-struct GeometryUniforms {
-    var uSize: SIMD2<Float>        // Размер текстуры
-    var uRefractiveIndex: Float    // Коэффициент преломления
-    var uChromaticAberration: Float // Хроматическая аберрация (не используется в geometry pass)
-    var uThickness: Float          // Толщина стекла
-    var uBlend: Float              // Blend фактор для smooth union
-    var uNumShapes: Float          // Количество форм
-    var _padding: Float = 0        // Padding для выравнивания
+public struct GeometryUniforms {
+    public var uSize: SIMD2<Float>        // Размер текстуры
+    public var uRefractiveIndex: Float    // Коэффициент преломления
+    public var uChromaticAberration: Float // Хроматическая аберрация (не используется в geometry pass)
+    public var uThickness: Float          // Толщина стекла
+    public var uBlend: Float              // Blend фактор для smooth union
+    public var uNumShapes: Float          // Количество форм
+    public var _padding: Float = 0        // Padding для выравнивания
     
-    init(size: SIMD2<Float>, refractiveIndex: Float = 1.4, thickness: Float = 40.0, blend: Float = 20.0, numShapes: Int) {
+    public init(size: SIMD2<Float>, refractiveIndex: Float = 1.4, thickness: Float = 40.0, blend: Float = 20.0, numShapes: Int) {
         self.uSize = size
         self.uRefractiveIndex = refractiveIndex
         self.uChromaticAberration = 0.0
@@ -114,64 +114,64 @@ struct GeometryUniforms {
 // MARK: - Render Pass Uniforms
 
 /// Uniforms для final render pass шейдера
-struct RenderUniforms {
-    var uSize: SIMD2<Float>           // Размер экрана
-    var uGeometryOffset: SIMD2<Float> // Смещение geometry текстуры
-    var uGeometrySize: SIMD2<Float>   // Размер geometry текстуры
+public struct RenderUniforms {
+    public var uSize: SIMD2<Float>           // Размер экрана
+    public var uGeometryOffset: SIMD2<Float> // Смещение geometry текстуры
+    public var uGeometrySize: SIMD2<Float>   // Размер geometry текстуры
     
     // Glass color (RGBA)
-    var uGlassColor: SIMD4<Float>
+    public var uGlassColor: SIMD4<Float>
     
     // Optical properties
-    var uRefractiveIndex: Float       // Коэффициент преломления
-    var uChromaticAberration: Float   // Хроматическая аберрация
-    var uThickness: Float             // Толщина стекла
-    var _padding1: Float = 0
+    public var uRefractiveIndex: Float       // Коэффициент преломления
+    public var uChromaticAberration: Float   // Хроматическая аберрация
+    public var uThickness: Float             // Толщина стекла
+    public var _padding1: Float = 0
     
     // Light config
-    var uLightIntensity: Float        // Интенсивность света
-    var uAmbientStrength: Float       // Сила ambient освещения
-    var uSaturation: Float            // Насыщенность
-    var uBlur: Float                  // Размытие фона (sigma для Gaussian blur)
+    public var uLightIntensity: Float        // Интенсивность света
+    public var uAmbientStrength: Float       // Сила ambient освещения
+    public var uSaturation: Float            // Насыщенность
+    public var uBlur: Float                  // Размытие фона (sigma для Gaussian blur)
     
     // Light direction
-    var uLightDirection: SIMD2<Float> // Направление света (нормализованное)
+    public var uLightDirection: SIMD2<Float> // Направление света (нормализованное)
     
     // Shadow properties
-    var uShadowRadius: Float          // Радиус размытия тени
-    var uShadowOpacity: Float         // Прозрачность тени (0-1)
-    var uShadowOffset: SIMD2<Float>   // Смещение тени в пикселях
+    public var uShadowRadius: Float          // Радиус размытия тени
+    public var uShadowOpacity: Float         // Прозрачность тени (0-1)
+    public var uShadowOffset: SIMD2<Float>   // Смещение тени в пикселях
     
     // Shadow blur properties
-    var uShadowSpread: Float          // Множитель разброса сэмплов (0.1-1.0)
-    var uShadowSoftness: Float        // Мягкость затухания краёв (0.1-1.0)
-    var uShadowSampleQuality: Float   // Качество сэмплирования (3, 5, или 7)
-    var _padding4: Float = 0          // Padding для выравнивания
+    public var uShadowSpread: Float          // Множитель разброса сэмплов (0.1-1.0)
+    public var uShadowSoftness: Float        // Мягкость затухания краёв (0.1-1.0)
+    public var uShadowSampleQuality: Float   // Качество сэмплирования (3, 5, или 7)
+    public var _padding4: Float = 0          // Padding для выравнивания
     
     // SDF parameters for shadow calculation
-    var uNumShapes: Float             // Количество форм для SDF
-    var uBlend: Float                 // Blend фактор для smooth union
+    public var uNumShapes: Float             // Количество форм для SDF
+    public var uBlend: Float                 // Blend фактор для smooth union
     
     // Magnification (zoom) for lens effect
-    var uMagnification: Float         // Коэффициент увеличения (1.0 = без увеличения)
-    var uParallaxCompensation: Float  // Сила компенсации параллакса (0.0 - 1.0)
-    var uLensCenter: SIMD2<Float>     // Центр линзы в UV координатах
-    var uNeutralCenter: SIMD2<Float>  // Нейтральная позиция (центр выбранного таба) для компенсации параллакса
+    public var uMagnification: Float         // Коэффициент увеличения (1.0 = без увеличения)
+    public var uParallaxCompensation: Float  // Сила компенсации параллакса (0.0 - 1.0)
+    public var uLensCenter: SIMD2<Float>     // Центр линзы в UV координатах
+    public var uNeutralCenter: SIMD2<Float>  // Нейтральная позиция (центр выбранного таба) для компенсации параллакса
     
     // Lens gradient
-    var uLensGradientEnabled: Float   // Включен ли градиент линзы (0.0 = false, 1.0 = true)
-    var uLensGradientGrayValue: Float // Значение серого цвета для градиента (0.0 - 1.0)
-    var uLensGradientIntensity: Float // Интенсивность смешивания градиента (0.0 - 1.0)
-    var uLensGradientStart: Float     // Начальная точка градиента (0.0 - 1.0)
-    var uLensGradientEnd: Float       // Конечная точка градиента (0.0 - 1.0)
-    var _padding6: Float = 0          // Padding для выравнивания
-    var _padding7: SIMD2<Float> = .zero // Padding для выравнивания
+    public var uLensGradientEnabled: Float   // Включен ли градиент линзы (0.0 = false, 1.0 = true)
+    public var uLensGradientGrayValue: Float // Значение серого цвета для градиента (0.0 - 1.0)
+    public var uLensGradientIntensity: Float // Интенсивность смешивания градиента (0.0 - 1.0)
+    public var uLensGradientStart: Float     // Начальная точка градиента (0.0 - 1.0)
+    public var uLensGradientEnd: Float       // Конечная точка градиента (0.0 - 1.0)
+    public var _padding6: Float = 0          // Padding для выравнивания
+    public var _padding7: SIMD2<Float> = .zero // Padding для выравнивания
     
     // Highlight color
-    var uHighlightColor: SIMD3<Float> // Цвет блика (RGB)
-    var _padding8: Float = 0          // Padding для выравнивания
+    public var uHighlightColor: SIMD3<Float> // Цвет блика (RGB)
+    public var _padding8: Float = 0          // Padding для выравнивания
     
-    init(
+    public init(
         size: SIMD2<Float>,
         geometryOffset: SIMD2<Float> = .zero,
         geometrySize: SIMD2<Float>? = nil,
@@ -239,30 +239,30 @@ struct RenderUniforms {
 // MARK: - Vertex Data
 
 /// Вершина для fullscreen quad
-struct FullscreenVertex {
-    var position: SIMD2<Float>
-    var texCoord: SIMD2<Float>
+public struct FullscreenVertex {
+    public var position: SIMD2<Float>
+    public var texCoord: SIMD2<Float>
 }
 
 // MARK: - Constants
 
 /// Максимальное количество форм (должно соответствовать MAX_SHAPES в шейдере)
-let kMaxShapes: Int = 16
+public let kMaxShapes: Int = 16
 
 /// Количество float'ов на одну форму (включая stretch-параметры для SDF)
-let kFloatsPerShape: Int = 10
+public let kFloatsPerShape: Int = 10
 
 // MARK: - Blur Parameters
 
 /// Параметры для Gaussian blur compute shader
 /// Структура должна соответствовать BlurParams в Metal шейдере
-struct BlurParams {
-    var sigma: Float           // Стандартное отклонение для Gaussian
-    var textureSizeX: UInt32   // Ширина текстуры
-    var textureSizeY: UInt32   // Высота текстуры
-    var _padding: UInt32 = 0   // Padding для выравнивания
+public struct BlurParams {
+    public var sigma: Float           // Стандартное отклонение для Gaussian
+    public var textureSizeX: UInt32   // Ширина текстуры
+    public var textureSizeY: UInt32   // Высота текстуры
+    public var _padding: UInt32 = 0   // Padding для выравнивания
     
-    init(sigma: Float, textureSize: (width: Int, height: Int)) {
+    public init(sigma: Float, textureSize: (width: Int, height: Int)) {
         self.sigma = sigma
         self.textureSizeX = UInt32(textureSize.width)
         self.textureSizeY = UInt32(textureSize.height)
@@ -276,31 +276,31 @@ struct BlurParams {
 // MARK: - TabBar Container Glass Settings
 
 /// Настройки glass эффекта для контейнера таб-бара (без lens параметров)
-struct TabBarContainerGlassSettings {
+public struct TabBarContainerGlassSettings {
     
     // MARK: - Properties
     
-    var visibility: Float
-    var glassColor: SIMD4<Float>
-    var thickness: Float
-    var blur: Float
-    var chromaticAberration: Float
-    var lightAngle: Float
-    var lightIntensity: Float
-    var ambientStrength: Float
-    var refractiveIndex: Float
-    var saturation: Float
-    var blend: Float
-    var shadowRadius: Float
-    var shadowOpacity: Float
-    var shadowOffset: SIMD2<Float>
-    var shadowSpread: Float
-    var shadowSoftness: Float
-    var shadowSampleQuality: Int
+    public var visibility: Float
+    public var glassColor: SIMD4<Float>
+    public var thickness: Float
+    public var blur: Float
+    public var chromaticAberration: Float
+    public var lightAngle: Float
+    public var lightIntensity: Float
+    public var ambientStrength: Float
+    public var refractiveIndex: Float
+    public var saturation: Float
+    public var blend: Float
+    public var shadowRadius: Float
+    public var shadowOpacity: Float
+    public var shadowOffset: SIMD2<Float>
+    public var shadowSpread: Float
+    public var shadowSoftness: Float
+    public var shadowSampleQuality: Int
     
     // MARK: - Initialization
     
-    init(
+    public init(
         visibility: Float = 1.0,
         glassColor: SIMD4<Float> = SIMD4<Float>(1, 1, 1, 0.67),
         thickness: Float = 18.0,
@@ -340,26 +340,26 @@ struct TabBarContainerGlassSettings {
     
     // MARK: - Effective Values
     
-    var effectiveGlassColor: SIMD4<Float> {
+    public var effectiveGlassColor: SIMD4<Float> {
         SIMD4<Float>(glassColor.x, glassColor.y, glassColor.z, glassColor.w * visibility)
     }
     
-    var effectiveThickness: Float { thickness * visibility }
-    var effectiveBlur: Float { blur * visibility }
-    var effectiveChromaticAberration: Float { chromaticAberration * visibility }
-    var effectiveLightIntensity: Float { lightIntensity * visibility }
-    var effectiveAmbientStrength: Float { ambientStrength * visibility }
-    var effectiveSaturation: Float { 1.0 + (saturation - 1.0) * visibility }
-    var lightDirection: SIMD2<Float> { normalize(SIMD2<Float>(cos(lightAngle), sin(lightAngle))) }
-    var effectiveShadowRadius: Float { shadowRadius * visibility }
-    var effectiveShadowOpacity: Float { shadowOpacity * visibility }
-    var effectiveShadowOffset: SIMD2<Float> { shadowOffset * visibility }
-    var effectiveShadowSpread: Float { shadowSpread * visibility }
-    var effectiveShadowSoftness: Float { shadowSoftness * visibility }
+    public var effectiveThickness: Float { thickness * visibility }
+    public var effectiveBlur: Float { blur * visibility }
+    public var effectiveChromaticAberration: Float { chromaticAberration * visibility }
+    public var effectiveLightIntensity: Float { lightIntensity * visibility }
+    public var effectiveAmbientStrength: Float { ambientStrength * visibility }
+    public var effectiveSaturation: Float { 1.0 + (saturation - 1.0) * visibility }
+    public var lightDirection: SIMD2<Float> { normalize(SIMD2<Float>(cos(lightAngle), sin(lightAngle))) }
+    public var effectiveShadowRadius: Float { shadowRadius * visibility }
+    public var effectiveShadowOpacity: Float { shadowOpacity * visibility }
+    public var effectiveShadowOffset: SIMD2<Float> { shadowOffset * visibility }
+    public var effectiveShadowSpread: Float { shadowSpread * visibility }
+    public var effectiveShadowSoftness: Float { shadowSoftness * visibility }
     
     // MARK: - Copy With
     
-    func copyWith(
+    public func copyWith(
         visibility: Float? = nil,
         glassColor: SIMD4<Float>? = nil,
         thickness: Float? = nil,
@@ -401,48 +401,48 @@ struct TabBarContainerGlassSettings {
     
     // MARK: - Presets
     
-    static let `default` = TabBarContainerGlassSettings()
+    public static let `default` = TabBarContainerGlassSettings()
 }
 
 // MARK: - TabBar Indicator Glass Settings
 
 /// Настройки glass эффекта для индикатора (линзы) таб-бара
 /// Включает lens-специфичные параметры: magnification, parallaxCompensation, lensGradient*
-struct TabBarIndicatorGlassSettings {
+public struct TabBarIndicatorGlassSettings {
     
     // MARK: - Base Glass Properties
     
-    var visibility: Float
-    var glassColor: SIMD4<Float>
-    var thickness: Float
-    var blur: Float
-    var chromaticAberration: Float
-    var lightAngle: Float
-    var lightIntensity: Float
-    var ambientStrength: Float
-    var refractiveIndex: Float
-    var saturation: Float
-    var blend: Float
-    var shadowRadius: Float
-    var shadowOpacity: Float
-    var shadowOffset: SIMD2<Float>
-    var shadowSpread: Float
-    var shadowSoftness: Float
-    var shadowSampleQuality: Int
+    public var visibility: Float
+    public var glassColor: SIMD4<Float>
+    public var thickness: Float
+    public var blur: Float
+    public var chromaticAberration: Float
+    public var lightAngle: Float
+    public var lightIntensity: Float
+    public var ambientStrength: Float
+    public var refractiveIndex: Float
+    public var saturation: Float
+    public var blend: Float
+    public var shadowRadius: Float
+    public var shadowOpacity: Float
+    public var shadowOffset: SIMD2<Float>
+    public var shadowSpread: Float
+    public var shadowSoftness: Float
+    public var shadowSampleQuality: Int
     
     // MARK: - Lens-Specific Properties
     
-    var magnification: Float
-    var parallaxCompensation: Float
-    var lensGradientEnabled: Bool
-    var lensGradientGrayValue: Float
-    var lensGradientIntensity: Float
-    var lensGradientStart: Float
-    var lensGradientEnd: Float
+    public var magnification: Float
+    public var parallaxCompensation: Float
+    public var lensGradientEnabled: Bool
+    public var lensGradientGrayValue: Float
+    public var lensGradientIntensity: Float
+    public var lensGradientStart: Float
+    public var lensGradientEnd: Float
     
     // MARK: - Initialization
     
-    init(
+    public init(
         visibility: Float = 1.0,
         glassColor: SIMD4<Float> = SIMD4<Float>(1, 1, 1, 0.1),
         thickness: Float = 20.0,
@@ -496,26 +496,26 @@ struct TabBarIndicatorGlassSettings {
     
     // MARK: - Effective Values
     
-    var effectiveGlassColor: SIMD4<Float> {
+    public var effectiveGlassColor: SIMD4<Float> {
         SIMD4<Float>(glassColor.x, glassColor.y, glassColor.z, glassColor.w * visibility)
     }
     
-    var effectiveThickness: Float { thickness * visibility }
-    var effectiveBlur: Float { blur * visibility }
-    var effectiveChromaticAberration: Float { chromaticAberration * visibility }
-    var effectiveLightIntensity: Float { lightIntensity * visibility }
-    var effectiveAmbientStrength: Float { ambientStrength * visibility }
-    var effectiveSaturation: Float { 1.0 + (saturation - 1.0) * visibility }
-    var lightDirection: SIMD2<Float> { normalize(SIMD2<Float>(cos(lightAngle), sin(lightAngle))) }
-    var effectiveShadowRadius: Float { shadowRadius * visibility }
-    var effectiveShadowOpacity: Float { shadowOpacity * visibility }
-    var effectiveShadowOffset: SIMD2<Float> { shadowOffset * visibility }
-    var effectiveShadowSpread: Float { shadowSpread * visibility }
-    var effectiveShadowSoftness: Float { shadowSoftness * visibility }
+    public var effectiveThickness: Float { thickness * visibility }
+    public var effectiveBlur: Float { blur * visibility }
+    public var effectiveChromaticAberration: Float { chromaticAberration * visibility }
+    public var effectiveLightIntensity: Float { lightIntensity * visibility }
+    public var effectiveAmbientStrength: Float { ambientStrength * visibility }
+    public var effectiveSaturation: Float { 1.0 + (saturation - 1.0) * visibility }
+    public var lightDirection: SIMD2<Float> { normalize(SIMD2<Float>(cos(lightAngle), sin(lightAngle))) }
+    public var effectiveShadowRadius: Float { shadowRadius * visibility }
+    public var effectiveShadowOpacity: Float { shadowOpacity * visibility }
+    public var effectiveShadowOffset: SIMD2<Float> { shadowOffset * visibility }
+    public var effectiveShadowSpread: Float { shadowSpread * visibility }
+    public var effectiveShadowSoftness: Float { shadowSoftness * visibility }
     
     // MARK: - Copy With
     
-    func copyWith(
+    public func copyWith(
         visibility: Float? = nil,
         glassColor: SIMD4<Float>? = nil,
         thickness: Float? = nil,
@@ -571,22 +571,22 @@ struct TabBarIndicatorGlassSettings {
     
     // MARK: - Presets
     
-    static let `default` = TabBarIndicatorGlassSettings()
+    public static let `default` = TabBarIndicatorGlassSettings()
 }
 
 // MARK: - TabBar Indicator Stretch Settings
 
 /// Настройки stretch для jelly эффекта индикатора таб-бара
-struct TabBarIndicatorStretchSettings {
+public struct TabBarIndicatorStretchSettings {
     
-    var interactionScale: Float
-    var stretchFactor: Float
-    var resistance: Float
-    var volumeFactor: Float
-    var springStiffness: Float
-    var springDamping: Float
+    public var interactionScale: Float
+    public var stretchFactor: Float
+    public var resistance: Float
+    public var volumeFactor: Float
+    public var springStiffness: Float
+    public var springDamping: Float
     
-    init(
+    public init(
         interactionScale: Float = 1.0,
         stretchFactor: Float = 1.4,
         resistance: Float = 0.08,
@@ -602,7 +602,7 @@ struct TabBarIndicatorStretchSettings {
         self.springDamping = springDamping
     }
     
-    func copyWith(
+    public func copyWith(
         interactionScale: Float? = nil,
         stretchFactor: Float? = nil,
         resistance: Float? = nil,
@@ -620,38 +620,38 @@ struct TabBarIndicatorStretchSettings {
         )
     }
     
-    static let `default` = TabBarIndicatorStretchSettings()
+    public static let `default` = TabBarIndicatorStretchSettings()
 }
 
 // MARK: - TabBar Settings
 
 /// Полные настройки таб-бара, объединяющие layout, glass и stretch
-struct TabBarSettings {
+public struct TabBarSettings {
     
     // MARK: - Layout
     
-    var spacing: CGFloat
-    var horizontalPadding: CGFloat
-    var bottomPadding: CGFloat
-    var barHeight: CGFloat
-    var containerCornerRadius: CGFloat
-    var pressScale: CGFloat
+    public var spacing: CGFloat
+    public var horizontalPadding: CGFloat
+    public var bottomPadding: CGFloat
+    public var barHeight: CGFloat
+    public var containerCornerRadius: CGFloat
+    public var pressScale: CGFloat
     
     // MARK: - Container Glass
     
-    var containerGlass: TabBarContainerGlassSettings
+    public var containerGlass: TabBarContainerGlassSettings
     
     // MARK: - Indicator
     
-    var showIndicator: Bool
-    var indicatorCornerRadius: CGFloat
-    var indicatorColor: SIMD4<Float>?
-    var indicatorGlass: TabBarIndicatorGlassSettings
-    var indicatorStretch: TabBarIndicatorStretchSettings
+    public var showIndicator: Bool
+    public var indicatorCornerRadius: CGFloat
+    public var indicatorColor: SIMD4<Float>?
+    public var indicatorGlass: TabBarIndicatorGlassSettings
+    public var indicatorStretch: TabBarIndicatorStretchSettings
     
     // MARK: - Initialization
     
-    init(
+    public init(
         spacing: CGFloat = 8,
         horizontalPadding: CGFloat = 20,
         bottomPadding: CGFloat = 20,
@@ -681,9 +681,9 @@ struct TabBarSettings {
     
     // MARK: - Presets
     
-    static let `default` = TabBarSettings()
+    public static let `default` = TabBarSettings()
     
-    static let compact = TabBarSettings(
+    public static let compact = TabBarSettings(
         spacing: 4,
         horizontalPadding: 16,
         bottomPadding: 12,

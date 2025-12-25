@@ -16,7 +16,7 @@ import UIKit
 
 /// Manages an IOSurface-backed texture for zero-copy layer capture.
 /// The IOSurface memory is shared between Core Graphics (for rendering) and Metal (for sampling).
-final class IOSurfaceBackedTextureCapture {
+public final class IOSurfaceBackedTextureCapture {
     
     // MARK: - Properties
     
@@ -27,7 +27,7 @@ final class IOSurfaceBackedTextureCapture {
     private var cgContext: CGContext?
     
     /// Metal texture view into the IOSurface (zero-copy)
-    private(set) var texture: MTLTexture?
+    public private(set) var texture: MTLTexture?
     
     /// Current dimensions
     private var currentWidth: Int = 0
@@ -41,7 +41,7 @@ final class IOSurfaceBackedTextureCapture {
     
     // MARK: - Initialization
     
-    init() {}
+    public init() {}
     
     deinit {
         texture = nil
@@ -59,7 +59,7 @@ final class IOSurfaceBackedTextureCapture {
     ///   - device: Metal device to create the texture
     /// - Returns: true if resize occurred, false if size was already correct
     @discardableResult
-    func resize(width: Int, height: Int, device: MTLDevice) -> Bool {
+    public func resize(width: Int, height: Int, device: MTLDevice) -> Bool {
         guard width > 0, height > 0 else { return false }
         guard width != currentWidth || height != currentHeight || self.device == nil else {
             return false
@@ -147,7 +147,7 @@ final class IOSurfaceBackedTextureCapture {
     ///   - rect: The rectangle in the layer's coordinate space to capture
     ///   - scale: The scale factor (typically UIScreen.main.scale)
     ///   - hideViews: Optional views to temporarily hide during capture
-    func render(
+    public func render(
         _ layer: CALayer,
         in rect: CGRect,
         scale: CGFloat = 1.0,
@@ -198,7 +198,7 @@ final class IOSurfaceBackedTextureCapture {
     ///   - view: The view whose layer to render
     ///   - rect: The rectangle in the view's superview coordinate space
     ///   - scale: The scale factor
-    func render(
+    public func render(
         viewLayer view: UIView,
         in rect: CGRect,
         scale: CGFloat = UIScreen.main.scale,
