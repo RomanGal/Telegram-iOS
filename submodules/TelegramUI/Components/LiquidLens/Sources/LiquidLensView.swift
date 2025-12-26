@@ -201,6 +201,9 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
     private var needsSelectedContentUpdate = true
     private var lastTextureSize: CGSize = .zero
     
+    /// Padding для drawable чтобы вместить тени и увеличенную линзу
+    private let drawablePadding: CGFloat = 10
+    
     // MARK: - Velocity Tracking (для jelly эффекта)
     
     /// Последняя нормализованная X позиция для вычисления velocity
@@ -245,6 +248,9 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         self.restingBackgroundView = RestingBackgroundView()
 
         super.init(frame: frame)
+        
+        // Отключаем обрезку для отрисовки Metal effects (теней, линзы) за границами view
+        self.clipsToBounds = false
         
         self.backgroundContainerContainer.addSubview(self.backgroundContainer)
         self.addSubview(self.backgroundContainerContainer)
@@ -477,9 +483,10 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         baseView.clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0)
         baseView.isOpaque = false
         baseView.delegate = self
-        baseView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         baseView.isUserInteractionEnabled = false
         baseView.tag = 1
+        baseView.autoResizeDrawable = false
+        baseView.clipsToBounds = false
 //        baseView.enableSetNeedsDisplay = true
 //        baseView.isPaused = true
         
@@ -492,9 +499,10 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         overlayView.clearColor = MTLClearColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0)
         overlayView.isOpaque = false
         overlayView.delegate = self
-        overlayView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         overlayView.isUserInteractionEnabled = false
         overlayView.tag = 2
+        overlayView.autoResizeDrawable = false
+        overlayView.clipsToBounds = false
 //        overlayView.enableSetNeedsDisplay = true
 //        overlayView.isPaused = true
         
@@ -752,9 +760,12 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
             frameInWindow = self.frame(in: window!) ?? .zero
         }
         
+        // Расширяем область захвата на padding для соответствия drawableSize
+        let extendedFrame = frameInWindow.insetBy(dx: -drawablePadding, dy: -drawablePadding)
+        
         backgroundCapture.render(
             superview.window!.layer,
-            in: frameInWindow,
+            in: extendedFrame,
             scale: scale,
             hidingViews: [self]
         )
@@ -771,11 +782,18 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         
         let scale = UIScreen.main.scale
         
+        // Захватываем с offset для центрирования в расширенной текстуре
         contentCapture.render(
             contentView.layer,
             in: CGRect(
-                origin: CGPoint(x: -contentView.frame.origin.x, y: -contentView.frame.origin.y),
-                size: contentView.bounds.size
+                origin: CGPoint(
+                    x: -contentView.frame.origin.x - drawablePadding,
+                    y: -contentView.frame.origin.y - drawablePadding
+                ),
+                size: CGSize(
+                    width: contentView.bounds.size.width + drawablePadding * 2,
+                    height: contentView.bounds.size.height + drawablePadding * 2
+                )
             ),
             scale: scale
         )
@@ -797,11 +815,18 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         // Temporarily show liftedContainerView for capture
         liftedContainerView.isHidden = false
         
+        // Захватываем с offset для центрирования в расширенной текстуре
         selectedContentCapture.render(
             liftedContainerView.layer,
             in: CGRect(
-                origin: CGPoint(x: -liftedContainerView.frame.origin.x, y: -liftedContainerView.frame.origin.y),
-                size: liftedContainerView.bounds.size
+                origin: CGPoint(
+                    x: -liftedContainerView.frame.origin.x - drawablePadding,
+                    y: -liftedContainerView.frame.origin.y - drawablePadding
+                ),
+                size: CGSize(
+                    width: liftedContainerView.bounds.size.width + drawablePadding * 2,
+                    height: liftedContainerView.bounds.size.height + drawablePadding * 2
+                )
             ),
             scale: scale
         )
@@ -821,9 +846,15 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         let width = Float(baseMetalView.drawableSize.width)
         let height = Float(baseMetalView.drawableSize.height)
         
-        // Container shape (base layer)
+        // Offset для компенсации расширенного drawable (shapes рендерятся с учетом padding)
+        let paddingOffset = Float(drawablePadding * scale)
+        
+        // Container shape (base layer) - позиционируем в центре с учетом padding
         let containerCenter = SIMD2<Float>(width / 2, height / 2)
-        let containerSize = SIMD2<Float>(width, height)
+        let containerSize = SIMD2<Float>(
+            Float(params.size.width * scale),
+            Float(params.size.height * scale)
+        )
         let containerCornerRadius = Float(params.size.height * 0.5 * scale)
         
         let containerShape = LiquidGlassShape(
@@ -849,9 +880,10 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
             let liftedInset: CGFloat = -2.0
             let effectiveLensFrame = lensFrame.insetBy(dx: liftedInset, dy: liftedInset)
             
+            // Добавляем paddingOffset к координатам линзы
             let lensCenter = SIMD2<Float>(
-                Float((effectiveLensFrame.midX) * scale),
-                Float((effectiveLensFrame.midY) * scale)
+                Float((effectiveLensFrame.midX) * scale) + paddingOffset,
+                Float((effectiveLensFrame.midY) * scale) + paddingOffset
             )
             let lensScaleFactor: Float = 1.2
             let lensSize = SIMD2<Float>(
@@ -1360,8 +1392,20 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         super.layoutSubviews()
         
         if isMetalSetup {
-            baseMetalView?.frame = bounds
-            overlayMetalView?.frame = bounds
+            // Расширяем frame Metal views с отрицательным origin для отрисовки за границами
+            let extendedFrame = bounds.insetBy(dx: -drawablePadding, dy: -drawablePadding)
+            baseMetalView?.frame = extendedFrame
+            overlayMetalView?.frame = extendedFrame
+            
+            // Устанавливаем drawableSize с учетом padding
+            let scale = UIScreen.main.scale
+            let extendedDrawableSize = CGSize(
+                width: extendedFrame.width * scale,
+                height: extendedFrame.height * scale
+            )
+            baseMetalView?.drawableSize = extendedDrawableSize
+            overlayMetalView?.drawableSize = extendedDrawableSize
+            
             createTextures()
             setNeedsBackgroundUpdate()
             updateShapesFromParams()
