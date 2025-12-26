@@ -345,7 +345,17 @@ public class GlassBackgroundView: UIView {
             
             self.foregroundView = nil
             self.shadowView = nil
+        } else if GlassBackgroundView.useCustomGlassImpl {
+            // Metal rendering mode - don't create fallback glass elements
+            // LiquidInputBarView handles the glass rendering via Metal SDF
+            self.backgroundNode = nil
+            self.nativeView = nil
+            self.nativeViewClippingContext = nil
+            self.nativeParamsView = nil
+            self.foregroundView = nil
+            self.shadowView = nil
         } else {
+            // Legacy fallback for iOS < 26 without Metal rendering
             let backgroundNode = NavigationBackgroundNode(color: .black, enableBlur: true, customBlurRadius: 8.0)
             self.backgroundNode = backgroundNode
             self.nativeView = nil

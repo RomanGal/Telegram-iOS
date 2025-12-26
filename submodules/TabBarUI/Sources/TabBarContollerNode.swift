@@ -236,7 +236,14 @@ final class TabBarControllerNode: ASDisplayNode {
             environment: {},
             containerSize: CGSize(width: params.layout.size.width - sideInset * 2.0, height: 100.0)
         )
-        let tabBarFrame = CGRect(origin: CGPoint(x: floor((params.layout.size.width - tabBarSize.width) * 0.5), y: params.layout.size.height - (self.tabBarHidden ? 0.0 : (tabBarSize.height + bottomInset))), size: tabBarSize)
+        let tabBarFrame = CGRect(
+            origin: CGPoint(
+                x: floor((params.layout.size.width - tabBarSize.width) * 0.5),
+                y: params.layout.size.height - (self.tabBarHidden ? 0.0 : (tabBarSize.height + bottomInset))
+            ),
+            size: tabBarSize
+        )
+
         
         if let tabBarComponentView = self.tabBarView.view {
             if tabBarComponentView.superview == nil {

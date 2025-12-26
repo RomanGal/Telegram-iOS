@@ -226,6 +226,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     
     private let glassBackgroundContainer: GlassBackgroundContainerView
     
+    /// Metal-based liquid glass view for iOS < 26 (fallback for UIGlassEffect)
+    private var liquidInputBarView: LiquidInputBarView?
+    
     public var textLockIconNode: ASImageNode?
     public var contextPlaceholderNode: TextNode?
     public var slowmodePlaceholderNode: ChatTextInputSlowmodePlaceholderNode?
@@ -627,7 +630,23 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         }
         self.inputMenu = TextInputMenu(hasSpoilers: hasSpoilers, hasQuotes: hasQuotes)
         
+        // Enable Metal rendering mode for iOS < 26
+        // This must be set BEFORE creating any GlassBackgroundView instances
+        if #available(iOS 26.0, *) {
+            // iOS 26+ uses native UIGlassEffect - keep default behavior
+        } else {
+            GlassBackgroundView.useCustomGlassImpl = true
+        }
+        
         self.glassBackgroundContainer = GlassBackgroundContainerView()
+        
+        // Initialize Metal-based liquid glass view for iOS < 26
+        if #available(iOS 26.0, *) {
+            // Use system UIGlassEffect on iOS 26+
+            self.liquidInputBarView = nil
+        } else {
+            self.liquidInputBarView = LiquidInputBarView()
+        }
         
         self.textInputContainerBackgroundView = GlassBackgroundView(frame: CGRect())
         
@@ -918,6 +937,11 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         self.searchLayoutClearButton.addTarget(self, action: #selector(self.searchLayoutClearButtonPressed), for: .touchUpInside)
         self.searchLayoutClearButton.alpha = 0.0
         self.searchLayoutClearButtonIcon.alpha = 0.0
+        
+        // Add Metal liquid glass view first (background layer) for iOS < 26
+        if let liquidInputBarView = self.liquidInputBarView {
+            self.glassBackgroundContainer.contentView.addSubview(liquidInputBarView)
+        }
         
         self.glassBackgroundContainer.contentView.addSubview(self.textInputBackgroundNode.view)
         self.glassBackgroundContainer.contentView.addSubview(self.textInputContainerBackgroundView)
@@ -1248,16 +1272,16 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     }
     
     private func textFieldInsets(metrics: LayoutMetrics, bottomInset: CGFloat) -> UIEdgeInsets {
-        var insets = UIEdgeInsets(top: 0.0, left: 8.0, bottom: 0.0, right: 8.0)
+        var insets = UIEdgeInsets(top: 0.0, left: 12.0, bottom: 0.0, right: 12.0)
         if let customLeftAction = self.customLeftAction, case let .toggleExpanded(isVisible, _, _) = customLeftAction, !isVisible {
         } else if let customLeftAction = self.customLeftAction, case .empty = customLeftAction {
         } else {
-            insets.left += 40.0 + 6.0
+            insets.left += 40.0 + 10.0
         }
         if let customSecondaryLeftAction = self.customSecondaryLeftAction {
             if case let .settings(isVisible, _) = customSecondaryLeftAction, !isVisible {
             } else {
-                insets.left += 40.0 + 6.0
+                insets.left += 40.0 + 10.0
             }
         }
         return insets
@@ -1385,6 +1409,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         if !self.sendActionButtons.frame.width.isZero {
             self.sendActionButtons.updateAbsoluteRect(CGRect(origin: rect.origin.offsetBy(dx: self.sendActionButtons.frame.minX, dy: self.sendActionButtons.frame.minY), size: self.sendActionButtons.frame.size), within: containerSize, transition: transition)
         }
+        
+        // Update Metal liquid glass background when position changes (e.g., during scroll)
+        self.liquidInputBarView?.setNeedsBackgroundUpdate()
         
         let absoluteFrame = self.startButton.view.convert(self.startButton.bounds, to: nil)
         let location = CGRect(origin: CGPoint(x: absoluteFrame.midX, y: absoluteFrame.minY - 1.0), size: CGSize())
@@ -2361,7 +2388,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
         
-        let menuButtonFrame = CGRect(x: leftInset + 8.0, y: menuButtonOriginY, width: menuButtonExpanded ? menuButtonWidth : menuCollapsedButtonWidth, height: menuButtonHeight)
+        let menuButtonFrame = CGRect(x: leftInset + 12.0, y: menuButtonOriginY, width: menuButtonExpanded ? menuButtonWidth : menuCollapsedButtonWidth, height: menuButtonHeight)
         transition.updateFrameAsPositionAndBounds(node: self.menuButton, frame: menuButtonFrame)
         transition.updateFrame(view: self.menuButtonBackgroundView, frame: CGRect(origin: CGPoint(), size: menuButtonFrame.size))
         self.menuButtonBackgroundView.update(size: menuButtonFrame.size, cornerRadius: menuButtonFrame.height * 0.5, isDark: interfaceState.theme.overallDarkAppearance, tintColor: .init(kind: .panel, color: interfaceState.theme.chat.inputPanel.inputBackgroundColor.withMultipliedAlpha(0.7), innerColor: interfaceState.theme.chat.inputPanel.actionControlFillColor), transition: ComponentTransition(transition))
@@ -3158,7 +3185,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
         }
         
-        var mediaActionButtonsFrame = CGRect(origin: CGPoint(x: textInputContainerBackgroundFrame.maxX + 6.0, y: textInputContainerBackgroundFrame.maxY - mediaActionButtonsSize.height), size: mediaActionButtonsSize)
+        var mediaActionButtonsFrame = CGRect(origin: CGPoint(x: textInputContainerBackgroundFrame.maxX + 10.0, y: textInputContainerBackgroundFrame.maxY - mediaActionButtonsSize.height), size: mediaActionButtonsSize)
         if inputHasText || self.extendedSearchLayout || hasMediaDraft || interfaceState.interfaceState.forwardMessageIds != nil {
             mediaActionButtonsFrame.origin.x = width + 8.0
         }
@@ -3167,7 +3194,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             self.mediaActionButtons.updateAbsoluteRect(CGRect(x: rect.origin.x + mediaActionButtonsFrame.origin.x, y: rect.origin.y + mediaActionButtonsFrame.origin.y, width: mediaActionButtonsFrame.width, height: mediaActionButtonsFrame.height), within: containerSize, transition: transition)
         }
         
-        var nextRightActionButtonX: CGFloat = textInputContainerBackgroundFrame.maxX + 6.0
+        var nextRightActionButtonX: CGFloat = textInputContainerBackgroundFrame.maxX + 10.0
         if let liveMicrophoneButtonView = self.liveMicrophoneButton?.view, let liveMicrophoneButtonSize {
             var liveMicrophoneButtonFrame = CGRect(origin: CGPoint(x: nextRightActionButtonX, y: textInputContainerBackgroundFrame.maxY - liveMicrophoneButtonSize.height), size: liveMicrophoneButtonSize)
             nextRightActionButtonX += 6.0 + liveMicrophoneButtonSize.width
@@ -3220,6 +3247,29 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         transition.updateBounds(node: self.sendActionButtons, bounds: CGRect(origin: CGPoint(), size: sendActionButtonsFrame.size))
         if let (rect, containerSize) = self.absoluteRect {
             self.sendActionButtons.updateAbsoluteRect(CGRect(x: rect.origin.x + sendActionButtonsFrame.origin.x, y: rect.origin.y + sendActionButtonsFrame.origin.y, width: sendActionButtonsFrame.width, height: sendActionButtonsFrame.height), within: containerSize, transition: transition)
+        }
+        
+        // Update Metal liquid glass view (iOS < 26)
+        if let liquidInputBarView = self.liquidInputBarView {
+            liquidInputBarView.frame = self.glassBackgroundContainer.bounds
+            liquidInputBarView.isDark = interfaceState.theme.overallDarkAppearance
+            
+            // Determine which action buttons frame to use (mediaActionButtons or sendActionButtons)
+            let effectiveActionButtonsFrame: CGRect
+            if inputHasText || hasMediaDraft || hasForward {
+                effectiveActionButtonsFrame = sendActionButtonsFrame
+            } else {
+                effectiveActionButtonsFrame = mediaActionButtonsFrame
+            }
+            
+            liquidInputBarView.update(
+                menuButtonFrame: menuButtonFrame,
+                inputContainerFrame: textInputContainerBackgroundFrame,
+                actionButtonsFrame: effectiveActionButtonsFrame,
+                menuCornerRadius: menuButtonFrame.height * 0.5,
+                inputCornerRadius: floor(minimalInputHeight * 0.5),
+                actionCornerRadius: effectiveActionButtonsFrame.height * 0.5
+            )
         }
         
         let slowModeButtonFrame = CGRect(origin: CGPoint(x: hideOffset.x + width - rightInset - 5.0 - slowModeButtonSize.width + composeButtonsOffset, y: hideOffset.y + panelHeight - minimalHeight + 6.0), size: slowModeButtonSize)
