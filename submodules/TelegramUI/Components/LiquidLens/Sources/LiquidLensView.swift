@@ -392,8 +392,10 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
 //        overlayMetalView?.setNeedsDisplay()
     }
     
-    /// Строит jelly scale на основе velocity (squash and stretch)
-    /// При быстром горизонтальном движении сжимаем по вертикали, растягиваем по горизонтали
+    /// Строит jelly scale на основе velocity (squash & stretch)
+    /// Деформация зависит от направления движения:
+    /// - Вправо (velocity > 0): горизонтальный эллипс (stretchX, squashY)
+    /// - Влево (velocity < 0): вертикальный эллипс (squashX, stretchY)
     private func buildJellyScale(velocity: CGFloat, maxDistortion: CGFloat = 1.0, velocityScale: CGFloat = 16) -> CGSize {
         let speed = abs(velocity)
         guard speed > 0 else { return CGSize(width: 1, height: 1) }
@@ -401,11 +403,19 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         let distortionFactor = min(speed / velocityScale, 1.0) * maxDistortion
         guard distortionFactor > 0 else { return CGSize(width: 1, height: 1) }
         
-        // Squash Y, stretch X при горизонтальном движении
-        let squashY = 1.0 - (distortionFactor * 0.55)
-        let stretchX = 1.0 + (distortionFactor * 0.18)
-        
-        return CGSize(width: stretchX, height: squashY)
+        if velocity > 0 {
+            // Движение вправо: горизонтальный эллипс
+            // Растягиваем по горизонтали, сжимаем по вертикали
+            let stretchX = 1.0 + (distortionFactor * 0.18)
+            let squashY = 1.0 - (distortionFactor * 0.55)
+            return CGSize(width: stretchX, height: squashY)
+        } else {
+            // Движение влево: вертикальный эллипс
+            // Сжимаем по горизонтали, растягиваем по вертикали
+            let squashX = 1.0 - (distortionFactor * 0.18)
+            let stretchY = 1.0 + (distortionFactor * 0.55)
+            return CGSize(width: squashX, height: stretchY)
+        }
     }
     
     /// Обновляет stretch с учётом velocity-based jelly
@@ -852,12 +862,19 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
             let stretchScale = lensStretchController?.stretchScaleSIMD ?? SIMD2<Float>(1, 1)
             let stretchOffset = lensStretchController?.stretchOffsetSIMD ?? .zero
             
+            // Применяем jelly scale от velocity
+            let jellyScale = buildJellyScale(velocity: velocityAnimator.currentValue)
+            let combinedStretchScale = SIMD2<Float>(
+                stretchScale.x * Float(jellyScale.width),
+                stretchScale.y * Float(jellyScale.height)
+            )
+            
             let lensShape = LiquidGlassShape(
                 type: .squircle,
                 center: lensCenter,
                 size: lensSize,
                 cornerRadius: lensCornerRadius,
-                stretchScale: stretchScale,
+                stretchScale: combinedStretchScale,
                 stretchOffset: stretchOffset,
                 layer: .overlay
             )
