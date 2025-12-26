@@ -150,6 +150,9 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
     /// Content capture (tab buttons)
     private var contentCapture: IOSurfaceBackedTextureCapture?
     
+    /// Selected content capture (lifted tab icons for lens)
+    private var selectedContentCapture: IOSurfaceBackedTextureCapture?
+    
     // MARK: - Buffers
     
     private var shapeDataBuffer: MTLBuffer?
@@ -186,6 +189,7 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
     private var isMetalSetup = false
     private var needsBackgroundUpdate = true
     private var needsContentUpdate = true
+    private var needsSelectedContentUpdate = true
     private var lastTextureSize: CGSize = .zero
 
     public var selectedContentView: UIView {
@@ -293,6 +297,9 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
                 self.addSubview(self.containerView)
                 self.containerView.addSubview(self.contentView)
                 self.containerView.addSubview(self.liftedContainerView)
+                
+                // Hide liftedContainerView - it will only be visible through the lens via texture capture
+                self.liftedContainerView.isHidden = true
                 
                 // Setup Metal rendering (deferred to didMoveToSuperview)
                 self.setupStretchController()
@@ -621,6 +628,12 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         }
         contentCapture?.resize(width: width, height: height, device: device)
         
+        // Selected content capture using IOSurface (zero-copy) - for lifted icons in lens
+        if selectedContentCapture == nil {
+            selectedContentCapture = IOSurfaceBackedTextureCapture()
+        }
+        selectedContentCapture?.resize(width: width, height: height, device: device)
+        
         // Composite texture
         let compositeDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .bgra8Unorm,
@@ -634,6 +647,7 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         
         needsBackgroundUpdate = true
         needsContentUpdate = true
+        needsSelectedContentUpdate = true
     }
     
     // MARK: - Background Capture
@@ -688,6 +702,35 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
             ),
             scale: scale
         )
+    }
+    
+    // MARK: - Selected Content Capture (for lens)
+    
+    private func captureSelectedContentIfNeeded() {
+        guard needsSelectedContentUpdate else { return }
+        needsSelectedContentUpdate = false
+        captureSelectedContent()
+    }
+    
+    private func captureSelectedContent() {
+        guard let selectedContentCapture = selectedContentCapture else { return }
+        
+        let scale = UIScreen.main.scale
+        
+        // Temporarily show liftedContainerView for capture
+        liftedContainerView.isHidden = false
+        
+        selectedContentCapture.render(
+            liftedContainerView.layer,
+            in: CGRect(
+                origin: CGPoint(x: -liftedContainerView.frame.origin.x, y: -liftedContainerView.frame.origin.y),
+                size: liftedContainerView.bounds.size
+            ),
+            scale: scale
+        )
+        
+        // Hide again - it should only be visible through the lens
+        liftedContainerView.isHidden = true
     }
     
     // MARK: - Shape Updates
@@ -758,6 +801,9 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         
         // Update view size for stretch controller
         lensStretchController?.viewSize = params.size
+        
+        // Trigger content updates for next render
+        needsSelectedContentUpdate = true
         
         updateShapeBuffer()
         updateOverlayShapeBuffer()
@@ -1064,10 +1110,10 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
             encoder.endEncoding()
         }
         
-        // PASS 4: Create composite for lens
-        captureContentIfNeeded()
+        // PASS 4: Create composite for lens (base glass + selected content)
+        captureSelectedContentIfNeeded()
         
-        if let compositeTexture = compositeTexture, let contentTexture = contentCapture?.texture {
+        if let compositeTexture = compositeTexture, let selectedContentTexture = selectedContentCapture?.texture {
             let compositePassDescriptor = MTLRenderPassDescriptor()
             compositePassDescriptor.colorAttachments[0].texture = compositeTexture
             compositePassDescriptor.colorAttachments[0].loadAction = .clear
@@ -1075,12 +1121,14 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
             compositePassDescriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
             
             if let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: compositePassDescriptor) {
+                // Draw base glass result as background
                 encoder.setRenderPipelineState(backgroundPipelineState)
                 encoder.setFragmentTexture(baseResultTexture, index: 0)
                 encoder.setFragmentSamplerState(textureSampler, index: 0)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 
-                encoder.setFragmentTexture(contentTexture, index: 0)
+                // Draw selected content (lifted icons) on top with alpha blending
+                encoder.setFragmentTexture(selectedContentTexture, index: 0)
                 encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
                 encoder.endEncoding()
             }
