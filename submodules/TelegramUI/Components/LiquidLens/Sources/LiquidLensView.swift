@@ -179,6 +179,15 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
     
     private var lensStretchController: StretchableShapeController?
     
+    /// Velocity animator для сглаживания jelly эффекта
+    private lazy var velocityAnimator: AppleSingleSpringAnimator = {
+        let animator = AppleSingleSpringAnimator(springParameters: .init(dampingRatio: 0.5, response: 0.5))
+        animator.onUpdate = { [weak self] _ in
+            self?.updateLensStretchFromVelocity()
+        }
+        return animator
+    }()
+    
     // MARK: - Settings
     
     private var containerGlassSettings: TabBarContainerGlassSettings = .default
@@ -191,6 +200,17 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
     private var needsContentUpdate = true
     private var needsSelectedContentUpdate = true
     private var lastTextureSize: CGSize = .zero
+    
+    // MARK: - Velocity Tracking (для jelly эффекта)
+    
+    /// Последняя нормализованная X позиция для вычисления velocity
+    private var lastDragNormalizedX: CGFloat = 0
+    
+    /// Время последнего drag события
+    private var lastDragTime: CFTimeInterval = 0
+    
+    /// Вычисленная velocity для jelly эффекта
+    private var computedVelocity: CGFloat = 0
 
     public var selectedContentView: UIView {
         return self.liftedContainerView
@@ -354,15 +374,62 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
         // Update overlay shapes with new stretch values
         guard !overlayShapes.isEmpty else { return }
         
+        // Добавляем jelly scale от velocity
+        let jellyScale = buildJellyScale(velocity: velocityAnimator.currentValue)
+        let combinedScale = CGSize(
+            width: scale.width * jellyScale.width,
+            height: scale.height * jellyScale.height
+        )
+        
         for i in 0..<overlayShapes.count {
-            overlayShapes[i].stretchScaleX = Float(scale.width)
-            overlayShapes[i].stretchScaleY = Float(scale.height)
+            overlayShapes[i].stretchScaleX = Float(combinedScale.width)
+            overlayShapes[i].stretchScaleY = Float(combinedScale.height)
             overlayShapes[i].stretchOffsetX = Float(offset.width)
             overlayShapes[i].stretchOffsetY = Float(offset.height)
         }
         
         updateOverlayShapeBuffer()
 //        overlayMetalView?.setNeedsDisplay()
+    }
+    
+    /// Строит jelly scale на основе velocity (squash and stretch)
+    /// При быстром горизонтальном движении сжимаем по вертикали, растягиваем по горизонтали
+    private func buildJellyScale(velocity: CGFloat, maxDistortion: CGFloat = 1.0, velocityScale: CGFloat = 16) -> CGSize {
+        let speed = abs(velocity)
+        guard speed > 0 else { return CGSize(width: 1, height: 1) }
+        
+        let distortionFactor = min(speed / velocityScale, 1.0) * maxDistortion
+        guard distortionFactor > 0 else { return CGSize(width: 1, height: 1) }
+        
+        // Squash Y, stretch X при горизонтальном движении
+        let squashY = 1.0 - (distortionFactor * 0.55)
+        let stretchX = 1.0 + (distortionFactor * 0.18)
+        
+        return CGSize(width: stretchX, height: squashY)
+    }
+    
+    /// Обновляет stretch с учётом velocity-based jelly
+    private func updateLensStretchFromVelocity() {
+        guard !overlayShapes.isEmpty else { return }
+        
+        let jellyScale = buildJellyScale(velocity: velocityAnimator.currentValue)
+        let stretchScale = lensStretchController?.currentStretchScale ?? CGSize(width: 1, height: 1)
+        let stretchOffset = lensStretchController?.currentStretchOffset ?? .zero
+        
+        // Комбинируем stretch от controller и jelly от velocity
+        let combinedScale = CGSize(
+            width: stretchScale.width * jellyScale.width,
+            height: stretchScale.height * jellyScale.height
+        )
+        
+        for i in 0..<overlayShapes.count {
+            overlayShapes[i].stretchScaleX = Float(combinedScale.width)
+            overlayShapes[i].stretchScaleY = Float(combinedScale.height)
+            overlayShapes[i].stretchOffsetX = Float(stretchOffset.width)
+            overlayShapes[i].stretchOffsetY = Float(stretchOffset.height)
+        }
+        
+        updateOverlayShapeBuffer()
     }
     
     private func setupMetalIfNeeded() {
@@ -1214,17 +1281,49 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
     
     public func startLensInteraction() {
         guard useMetalRendering else { return }
+        
+        // Reset velocity tracking
+        lastDragNormalizedX = 0
+        lastDragTime = CACurrentMediaTime()
+        computedVelocity = 0
+        velocityAnimator.setValue(0)
+        
         lensStretchController?.handleTouchBegan()
     }
     
     public func updateLensStretchTranslation(_ translation: CGPoint) {
         guard useMetalRendering else { return }
-        lensStretchController?.handleDrag(translation: CGSize(width: translation.x, height: 0))
+        guard let params = params else { return }
+        
+        // Нормализация translation к -1..1 относительно ширины selection
+        let referenceWidth = max(params.selectionWidth, 1.0)
+        let normalizedX = translation.x / referenceWidth
+        
+        // Compute velocity (в нормализованных координатах)
+        let currentTime = CACurrentMediaTime()
+        let dt = currentTime - lastDragTime
+        
+        if dt > 0.001 {
+            computedVelocity = (normalizedX - lastDragNormalizedX) / CGFloat(dt)
+        }
+        lastDragNormalizedX = normalizedX
+        lastDragTime = currentTime
+        
+        // Update jelly effect based on velocity
+        // Multiplier 15 для выраженного jelly эффекта (как в TabBarIndicator/Slider)
+        let jellyOffset = CGSize(width: computedVelocity * 15, height: 0)
+        lensStretchController?.handleDrag(translation: jellyOffset)
+        
+        // Animate velocity для smooth jelly
+        velocityAnimator.animateTo(computedVelocity)
     }
     
     public func endLensInteraction() {
         guard useMetalRendering else { return }
+        
+        // Release jelly
         lensStretchController?.handleTouchEnded()
+        velocityAnimator.animateTo(0)
     }
     
     // MARK: - Lifecycle
