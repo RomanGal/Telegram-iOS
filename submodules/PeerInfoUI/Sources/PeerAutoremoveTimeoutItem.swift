@@ -96,7 +96,7 @@ class PeerRemoveTimeoutItemNode: ListViewItemNode, ItemListItemNode {
     private let bottomStripeNode: ASDisplayNode
     private let maskNode: ASImageNode
     
-    private var sliderView: TGPhotoEditorSliderView?
+    private var sliderView: PhotoEditorSliderView?
     private let titleNodes: [TextNode]
     private let disabledOverlayNode: ASDisplayNode
     
@@ -135,7 +135,7 @@ class PeerRemoveTimeoutItemNode: ListViewItemNode, ItemListItemNode {
     override func didLoad() {
         super.didLoad()
         
-        let sliderView = TGPhotoEditorSliderView()
+        let sliderView = SliderView()
         sliderView.enablePanHandling = true
         sliderView.trackCornerRadius = 2.0
         sliderView.lineSize = 4.0
@@ -155,7 +155,6 @@ class PeerRemoveTimeoutItemNode: ListViewItemNode, ItemListItemNode {
             sliderView.backgroundColor = item.presentationData.theme.list.itemBlocksBackgroundColor
             sliderView.backColor = item.presentationData.theme.list.itemSwitchColors.frameColor
             sliderView.trackColor = item.enabled ? item.presentationData.theme.list.itemAccentColor : item.presentationData.theme.list.itemDisabledTextColor
-            sliderView.knobImage = PresentationResourcesItemList.knobImage(item.presentationData.theme)
             
             let sliderInset: CGFloat = params.leftInset + 16.0
             
@@ -283,7 +282,6 @@ class PeerRemoveTimeoutItemNode: ListViewItemNode, ItemListItemNode {
                         if themeUpdated {
                             sliderView.backgroundColor = item.presentationData.theme.list.itemBlocksBackgroundColor
                             sliderView.backColor = item.presentationData.theme.list.itemSwitchColors.frameColor
-                            sliderView.knobImage = PresentationResourcesItemList.knobImage(item.presentationData.theme)
                         }
                         
                         let value: CGFloat

@@ -8,14 +8,14 @@ import LegacyComponents
 final class InstantPageSettingsFontSizeItemNode: InstantPageSettingsItemNode {
     private let updated: (Int) -> Void
     
-    private let sliderView: TGPhotoEditorSliderView
+    private let sliderView: PhotoEditorSliderView
     private let leftIconNode: ASImageNode
     private let rightIconNode: ASImageNode
     
     init(theme: InstantPageSettingsItemTheme, fontSizeVariant: Int, updated: @escaping (Int) -> Void) {
         self.updated = updated
         
-        self.sliderView = TGPhotoEditorSliderView()
+        self.sliderView = SliderView()
         self.sliderView.enablePanHandling = true
         self.sliderView.trackCornerRadius = 1.0
         self.sliderView.lineSize = 2.0
@@ -52,7 +52,6 @@ final class InstantPageSettingsFontSizeItemNode: InstantPageSettingsItemNode {
         self.sliderView.backgroundColor = theme.itemBackgroundColor
         self.sliderView.backColor = theme.secondaryColor
         self.sliderView.trackColor = theme.accentColor
-        self.sliderView.knobImage = generateKnobImage()
         
         self.leftIconNode.image = generateTintedImage(image: UIImage(bundleImageName: "Instant View/SettingsFontMinIcon"), color: theme.primaryColor)
         self.rightIconNode.image = generateTintedImage(image: UIImage(bundleImageName: "Instant View/SettingsFontMaxIcon"), color: theme.primaryColor)

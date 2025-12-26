@@ -200,7 +200,7 @@ private class MessagePriceItemNode: ListViewItemNode {
     private let bottomStripeNode: ASDisplayNode
     private let maskNode: ASImageNode
     
-    private var sliderView: TGPhotoEditorSliderView?
+    private var sliderView: PhotoEditorSliderView?
     private let leftTextNode: ImmediateTextNode
     private let rightTextNode: ImmediateTextNode
     private let centerTextButtonNode: HighlightableButtonNode
@@ -260,7 +260,7 @@ private class MessagePriceItemNode: ListViewItemNode {
     override func didLoad() {
         super.didLoad()
         
-        let sliderView = TGPhotoEditorSliderView()
+        let sliderView = SliderView()
         sliderView.enableEdgeTap = true
         sliderView.enablePanHandling = true
         sliderView.trackCornerRadius = 1.0
@@ -277,7 +277,6 @@ private class MessagePriceItemNode: ListViewItemNode {
             sliderView.backgroundColor = item.theme.list.itemBlocksBackgroundColor
             sliderView.backColor = item.theme.list.itemSwitchColors.frameColor
             sliderView.trackColor = item.theme.list.itemAccentColor
-            sliderView.knobImage = PresentationResourcesItemList.knobImage(item.theme)
             
             sliderView.frame = CGRect(origin: CGPoint(x: params.leftInset + 18.0, y: 36.0), size: CGSize(width: params.width - params.leftInset - params.rightInset - 18.0 * 2.0, height: 44.0))
         }
@@ -418,7 +417,6 @@ private class MessagePriceItemNode: ListViewItemNode {
                             sliderView.backgroundColor = item.theme.list.itemBlocksBackgroundColor
                             sliderView.backColor = item.theme.list.itemSecondaryTextColor
                             sliderView.trackColor = item.theme.list.itemAccentColor.withAlphaComponent(0.45)
-                            sliderView.knobImage = PresentationResourcesItemList.knobImage(item.theme)
                         }
                         
                         sliderView.frame = CGRect(origin: CGPoint(x: params.leftInset + 18.0, y: 36.0), size: CGSize(width: params.width - params.leftInset - params.rightInset - 18.0 * 2.0, height: 44.0))

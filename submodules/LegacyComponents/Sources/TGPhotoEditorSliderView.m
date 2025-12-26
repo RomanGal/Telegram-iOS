@@ -360,7 +360,7 @@ const CGFloat TGPhotoEditorSliderViewInternalMargin = 7.0f;
     [self setNeedsDisplay];
 }
 
-- (void)setMinimumUndottedValue:(int)minimumUndottedValue {
+- (void)setMinimumUndottedValue:(NSInteger)minimumUndottedValue {
     if (_minimumUndottedValue != minimumUndottedValue) {
         _minimumUndottedValue = minimumUndottedValue;
         [self setNeedsDisplay];

@@ -5,22 +5,13 @@ import Display
 import AppBundle
 import LegacyComponents
 
-func generateKnobImage() -> UIImage? {
-    return generateImage(CGSize(width: 40.0, height: 40.0), rotatedContext: { size, context in
-        context.clear(CGRect(origin: CGPoint(), size: size))
-        context.setShadow(offset: CGSize(width: 0.0, height: -3.0), blur: 12.0, color: UIColor(white: 0.0, alpha: 0.25).cgColor)
-        context.setFillColor(UIColor.white.cgColor)
-        context.fillEllipse(in: CGRect(origin: CGPoint(x: 6.0, y: 6.0), size: CGSize(width: 28.0, height: 28.0)))
-    })
-}
-
 final class InstantPageSettingsBacklightItemNode: InstantPageSettingsItemNode {
-    private let sliderView: TGPhotoEditorSliderView
+    private let sliderView: PhotoEditorSliderView
     private let leftIconNode: ASImageNode
     private let rightIconNode: ASImageNode
     
     init(theme: InstantPageSettingsItemTheme) {
-        self.sliderView = TGPhotoEditorSliderView()
+        self.sliderView = SliderView()
         self.sliderView.enablePanHandling = true
         self.sliderView.trackCornerRadius = 1.0
         self.sliderView.lineSize = 2.0
@@ -55,7 +46,6 @@ final class InstantPageSettingsBacklightItemNode: InstantPageSettingsItemNode {
         self.sliderView.backgroundColor = theme.itemBackgroundColor
         self.sliderView.backColor = theme.secondaryColor
         self.sliderView.trackColor = theme.accentColor
-        self.sliderView.knobImage = generateKnobImage()
         
         self.leftIconNode.image = generateTintedImage(image: UIImage(bundleImageName: "Instant View/SettingsBrightnessMinIcon"), color: theme.primaryColor)
         self.rightIconNode.image = generateTintedImage(image: UIImage(bundleImageName: "Instant View/SettingsBrightnessMaxIcon"), color: theme.primaryColor)
