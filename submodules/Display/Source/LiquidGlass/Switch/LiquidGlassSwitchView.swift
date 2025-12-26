@@ -109,6 +109,28 @@ final class LiquidGlassSwitchView: UIView {
     private var isMetalSetup = false
     private var needsBackgroundUpdate = true
     private var lastTextureSize: CGSize = .zero
+    /// Дополнительный отступ для рендера, чтобы линза/тень не обрезались
+    private var renderInsets: UIEdgeInsets {
+        let extraWidth = max(0, (lensSettings.lensSize.width - bounds.width) * 0.5)
+        let extraHeight = max(0, (lensSettings.lensSize.height - bounds.height) * 0.5)
+        
+        // Запас под тень/AA
+        let shadowRadius = CGFloat(lensSettings.effectiveShadowRadius)
+        let shadowOffset = lensSettings.effectiveShadowOffset
+        let shadowPad = shadowRadius + CGFloat(abs(shadowOffset.y)) + 4
+        
+        return UIEdgeInsets(
+            top: extraHeight + shadowPad,
+            left: extraWidth + shadowPad,
+            bottom: extraHeight + shadowPad,
+            right: extraWidth + shadowPad
+        )
+    }
+    
+    private var renderDrawableSize: CGSize {
+        let scale = UIScreen.main.scale
+        return CGSize(width: metalView.bounds.width * scale, height: metalView.bounds.height * scale)
+    }
     
     // MARK: - Initialization
     
@@ -163,6 +185,8 @@ final class LiquidGlassSwitchView: UIView {
         metalView.delegate = self
         metalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         metalView.isUserInteractionEnabled = false
+        metalView.frame = bounds
+        metalView.drawableSize = CGSize(width: bounds.width * UIScreen.main.scale, height: bounds.height * UIScreen.main.scale)
         
         // Metal view поверх свитчера
         addSubview(metalView)
@@ -354,19 +378,16 @@ final class LiquidGlassSwitchView: UIView {
     }
     
     private func captureBackground() {
-        guard let backgroundCapture = backgroundCapture,
-              let superview = superview,
-              let window = window else { return }
+        guard let backgroundCapture = backgroundCapture, let window = window else { return }
         
-        let frameInWindow = superview.convert(frame, to: window)
-        
+        let renderRect = metalView.convert(metalView.bounds, to: window)
         let scale = UIScreen.main.scale
         
         switchControl.setThumbHidden(true)
         
         backgroundCapture.render(
             window.layer,
-            in: frameInWindow,
+            in: renderRect,
             scale: scale,
             hidingViews: [metalView]
         )
@@ -491,8 +512,15 @@ final class LiquidGlassSwitchView: UIView {
 
         if isMetalSetup {
             // Make sure layers cover the full view bounds so snapshots/metal output align with the control
+            let insets = renderInsets
             switchControl.frame = bounds
-            metalView.frame = bounds
+            metalView.frame = CGRect(
+                x: -insets.left,
+                y: -insets.top,
+                width: bounds.width + insets.left + insets.right,
+                height: bounds.height + insets.top + insets.bottom
+            )
+            metalView.drawableSize = renderDrawableSize
             
             createTextures()
             setNeedsBackgroundUpdate()
@@ -629,8 +657,16 @@ extension LiquidGlassSwitchView: MTKViewDelegate {
 extension LiquidGlassSwitchView: LiquidGlassSwitchDelegate {
     
     func `switch`(_ switch: iOS26StyleSwitch, didUpdateLensShape shape: LiquidGlassShape?, visibility: CGFloat) {
-        self.lensShape = shape
         self.lensVisibility = visibility
+        if var shape = shape {
+            // Смещаем координаты линзы в расширенную область рендера (metalView.frame)
+            let scale = Float(UIScreen.main.scale)
+            shape.centerX += Float(renderInsets.left) * scale
+            shape.centerY += Float(renderInsets.top) * scale
+            self.lensShape = shape
+        } else {
+            self.lensShape = nil
+        }
         
         // Обновляем фон при каждом обновлении линзы (чтобы thumb двигался под линзой)
         if visibility > 0 {
