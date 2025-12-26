@@ -172,6 +172,27 @@ final class LiquidGlassSliderView: UIView {
     private var isMetalSetup = false
     private var needsBackgroundUpdate = true
     private var lastTextureSize: CGSize = .zero
+    /// Дополнительный отступ для рендера, чтобы линза/тень не обрезались
+    private var renderInsets: UIEdgeInsets {
+        let extraWidth = max(0, (lensSettings.lensSize.width - bounds.width) * 0.5)
+        let extraHeight = max(0, (lensSettings.lensSize.height - bounds.height) * 0.5)
+        
+        let shadowRadius = CGFloat(lensSettings.effectiveShadowRadius)
+        let shadowOffset = lensSettings.effectiveShadowOffset
+        let shadowPad = shadowRadius + CGFloat(abs(shadowOffset.y)) + 4
+        
+        return UIEdgeInsets(
+            top: extraHeight + shadowPad,
+            left: extraWidth + shadowPad,
+            bottom: extraHeight + shadowPad,
+            right: extraWidth + shadowPad
+        )
+    }
+    
+    private var renderDrawableSize: CGSize {
+        let scale = UIScreen.main.scale
+        return CGSize(width: metalView.bounds.width * scale, height: metalView.bounds.height * scale)
+    }
     
     // MARK: - Initialization
     
@@ -226,6 +247,8 @@ final class LiquidGlassSliderView: UIView {
         metalView.delegate = self
         metalView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         metalView.isUserInteractionEnabled = false
+        metalView.frame = bounds
+        metalView.drawableSize = CGSize(width: bounds.width * UIScreen.main.scale, height: bounds.height * UIScreen.main.scale)
         
         // Metal view поверх слайдера
         addSubview(metalView)
@@ -494,11 +517,9 @@ final class LiquidGlassSliderView: UIView {
     }
     
     private func captureBackground() {
-        guard let backgroundCapture = backgroundCapture,
-              let superview = superview,
-              let window = window else { return }
+        guard let backgroundCapture = backgroundCapture, let window = window else { return }
         
-        let frameInWindow = superview.convert(frame, to: window)
+        let renderRect = metalView.convert(metalView.bounds, to: window)
         
         let scale = UIScreen.main.scale
         
@@ -506,7 +527,7 @@ final class LiquidGlassSliderView: UIView {
         
         backgroundCapture.render(
             window.layer,
-            in: frameInWindow,
+            in: renderRect,
             scale: scale,
             hidingViews: [metalView]
         )
@@ -628,6 +649,14 @@ final class LiquidGlassSliderView: UIView {
         slider.frame = bounds
         
         if isMetalSetup {
+            let insets = renderInsets
+            metalView.frame = CGRect(
+                x: -insets.left,
+                y: -insets.top,
+                width: bounds.width + insets.left + insets.right,
+                height: bounds.height + insets.top + insets.bottom
+            )
+            metalView.drawableSize = renderDrawableSize
             createTextures()
             setNeedsBackgroundUpdate()
             
@@ -755,8 +784,15 @@ extension LiquidGlassSliderView: MTKViewDelegate {
 extension LiquidGlassSliderView: LiquidGlassSliderDelegate {
     
     func slider(_ slider: LiquidGlassSlider, didUpdateLensShape shape: LiquidGlassShape?, visibility: CGFloat) {
-        self.lensShape = shape
         self.lensVisibility = visibility
+        if var shape = shape {
+            let scale = Float(UIScreen.main.scale)
+            shape.centerX += Float(renderInsets.left) * scale
+            shape.centerY += Float(renderInsets.top) * scale
+            self.lensShape = shape
+        } else {
+            self.lensShape = nil
+        }
         
         // Обновляем фон при каждом обновлении линзы (чтобы thumb двигался под линзой)
         if visibility > 0 {
