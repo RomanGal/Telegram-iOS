@@ -71,7 +71,7 @@ class ChatUnrestrictBoostersItemNode: ListViewItemNode {
     
     private let iconNodes: [ASImageNode]
     private let textNodes: [TextNode]
-    private var sliderView: TGPhotoEditorSliderView?
+    private var sliderView: PhotoEditorSliderView?
     
     private var item: ChatUnrestrictBoostersItem?
     private var layoutParams: ListViewItemLayoutParams?
@@ -140,7 +140,7 @@ class ChatUnrestrictBoostersItemNode: ListViewItemNode {
         
         self.view.disablesInteractiveTransitionGestureRecognizer = true
         
-        let sliderView = TGPhotoEditorSliderView()
+        let sliderView = SliderView()
         sliderView.limitValueChangedToLatestState = true
         sliderView.enablePanHandling = true
         sliderView.trackCornerRadius = 2.0
@@ -167,7 +167,6 @@ class ChatUnrestrictBoostersItemNode: ListViewItemNode {
             sliderView.backColor = item.theme.list.itemSwitchColors.frameColor
             sliderView.startColor = item.theme.list.itemSwitchColors.frameColor
             sliderView.trackColor = item.theme.list.itemAccentColor
-            sliderView.knobImage = PresentationResourcesItemList.knobImage(item.theme)
             
             sliderView.frame = CGRect(origin: CGPoint(x: params.leftInset + 15.0, y: 37.0), size: CGSize(width: params.width - params.leftInset - params.rightInset - 15.0 * 2.0, height: 44.0))
             sliderView.hitTestEdgeInsets = UIEdgeInsets(top: -sliderView.frame.minX, left: 0.0, bottom: 0.0, right: -sliderView.frame.minX)
@@ -309,7 +308,6 @@ class ChatUnrestrictBoostersItemNode: ListViewItemNode {
                             sliderView.backColor = item.theme.list.itemSwitchColors.frameColor
                             sliderView.startColor = item.theme.list.itemSwitchColors.frameColor
                             sliderView.trackColor = item.theme.list.itemAccentColor
-                            sliderView.knobImage = PresentationResourcesItemList.knobImage(item.theme)
                         }
                         
                         sliderView.frame = CGRect(origin: CGPoint(x: params.leftInset + 15.0, y: 37.0), size: CGSize(width: params.width - params.leftInset - params.rightInset - 15.0 * 2.0, height: 44.0))

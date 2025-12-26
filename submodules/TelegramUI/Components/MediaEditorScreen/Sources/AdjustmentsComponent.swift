@@ -75,7 +75,7 @@ final class AdjustmentSliderComponent: Component {
     final class View: UIView, UITextFieldDelegate {
         private let title = ComponentView<Empty>()
         private let value = ComponentView<Empty>()
-        private var sliderView: TGPhotoEditorSliderView?
+        private var sliderView: PhotoEditorSliderView?
         
         private var component: AdjustmentSliderComponent?
         private weak var state: EmptyComponentState?
@@ -120,12 +120,12 @@ final class AdjustmentSliderComponent: Component {
                 }
             }
                         
-            let sliderView: TGPhotoEditorSliderView
+            let sliderView: PhotoEditorSliderView
             if let current = self.sliderView {
                 sliderView = current
                 sliderView.value = CGFloat(component.value)
             } else {
-                sliderView = TGPhotoEditorSliderView()
+                sliderView = SliderView()
                 sliderView.backgroundColor = .clear
                 sliderView.startColor = UIColor(rgb: 0xffffff)
                 sliderView.enablePanHandling = true

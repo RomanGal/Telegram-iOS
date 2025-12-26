@@ -184,7 +184,7 @@ public final class WallpaperPatternPanelNode: ASDisplayNode {
     
     private let titleNode: ImmediateTextNode
     private let labelNode: ImmediateTextNode
-    private var sliderView: TGPhotoEditorSliderView?
+    private var sliderView: PhotoEditorSliderView?
     
     private var disposable: Disposable?
     public var wallpapers: [TelegramWallpaper] = []
@@ -295,7 +295,7 @@ public final class WallpaperPatternPanelNode: ASDisplayNode {
         self.scrollNode.view.showsVerticalScrollIndicator = false
         self.scrollNode.view.alwaysBounceHorizontal = true
         
-        let sliderView = TGPhotoEditorSliderView()
+        let sliderView = SliderView()
         sliderView.disableSnapToPositions = true
         sliderView.trackCornerRadius = 2.0
         sliderView.lineSize = 4.0
