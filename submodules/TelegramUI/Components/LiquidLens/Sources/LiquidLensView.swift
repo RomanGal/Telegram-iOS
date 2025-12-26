@@ -853,11 +853,12 @@ public final class LiquidLensView: UIView, MTKViewDelegate {
                 Float((effectiveLensFrame.midX) * scale),
                 Float((effectiveLensFrame.midY) * scale)
             )
+            let lensScaleFactor: Float = 1.2
             let lensSize = SIMD2<Float>(
-                Float(effectiveLensFrame.width * scale),
-                Float(effectiveLensFrame.height * scale)
+                Float(effectiveLensFrame.width * scale) * lensScaleFactor,
+                Float(effectiveLensFrame.height * scale) * lensScaleFactor
             )
-            let lensCornerRadius = Float(effectiveLensFrame.height * 0.5 * scale)
+            let lensCornerRadius = Float(effectiveLensFrame.height * 0.5 * scale) * lensScaleFactor
             
             let stretchScale = lensStretchController?.stretchScaleSIMD ?? SIMD2<Float>(1, 1)
             let stretchOffset = lensStretchController?.stretchOffsetSIMD ?? .zero
