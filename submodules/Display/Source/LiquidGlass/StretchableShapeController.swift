@@ -27,57 +27,57 @@ import UIKit
 /// // При touch ended:
 /// controller.handleTouchEnded()
 /// ```
-final class StretchableShapeController {
+public final class StretchableShapeController {
     
     // MARK: - Configuration
     
     /// Масштаб при касании (default: 1.03 для iOS-like эффекта)
-    var interactionScale: CGFloat = 1.03
+    public var interactionScale: CGFloat = 1.03
     
     /// Множитель растяжения (default: 0.28)
     /// Влияет на силу деформации при drag
-    var stretchFactor: CGFloat = 0.28
+    public var stretchFactor: CGFloat = 0.28
     
     /// Сопротивление drag (default: 0.1)
     /// Чем выше значение, тем "тягучее" ощущается drag
-    var resistance: CGFloat = 0.1
+    public var resistance: CGFloat = 0.1
     
     /// Множитель сохранения объёма (default: 0.5)
     /// Влияет на squash/stretch эффект
-    var volumeFactor: CGFloat = 0.5
+    public var volumeFactor: CGFloat = 0.5
     
     /// Размер view для вычисления относительного stretch
     /// Должен быть установлен перед использованием
-    var viewSize: CGSize = CGSize(width: 100, height: 100)
+    public var viewSize: CGSize = CGSize(width: 100, height: 100)
     
     /// Spring параметры для interactive режима (во время drag)
-    var interactiveSpring: AppleSpringParameters = .interactive
+    public var interactiveSpring: AppleSpringParameters = .interactive
     
     /// Spring параметры для bouncy режима (при отпускании)
-    var bouncySpring: AppleSpringParameters = .iosLike
+    public var bouncySpring: AppleSpringParameters = .iosLike
     
     // MARK: - Current State
     
     /// Текущий масштаб stretch (X, Y)
-    private(set) var currentStretchScale: CGSize = CGSize(width: 1, height: 1)
+    public private(set) var currentStretchScale: CGSize = CGSize(width: 1, height: 1)
     
     /// Текущее смещение stretch
-    private(set) var currentStretchOffset: CGSize = .zero
+    public private(set) var currentStretchOffset: CGSize = .zero
     
     /// Флаг активного взаимодействия
-    private(set) var isInteracting: Bool = false
+    public private(set) var isInteracting: Bool = false
     
     // MARK: - Callbacks
     
     /// Вызывается при каждом обновлении stretch-параметров
     /// Parameters: (scale, offset)
-    var onStretchUpdate: ((CGSize, CGSize) -> Void)?
+    public var onStretchUpdate: ((CGSize, CGSize) -> Void)?
     
     /// Вызывается при начале взаимодействия
-    var onInteractionBegan: (() -> Void)?
+    public var onInteractionBegan: (() -> Void)?
     
     /// Вызывается при окончании взаимодействия
-    var onInteractionEnded: (() -> Void)?
+    public var onInteractionEnded: (() -> Void)?
     
     // MARK: - Private Properties
     
@@ -108,7 +108,7 @@ final class StretchableShapeController {
     
     // MARK: - Initialization
     
-    init() {
+    public init() {
         scaleAnimator.setValue(1.0)
         offsetAnimator.setValue(.zero)
     }
@@ -116,7 +116,7 @@ final class StretchableShapeController {
     // MARK: - Public Methods
     
     /// Обрабатывает начало касания
-    func handleTouchBegan() {
+    public func handleTouchBegan() {
         isInteracting = true
         onInteractionBegan?()
         
@@ -130,7 +130,7 @@ final class StretchableShapeController {
     
     /// Обрабатывает перетаскивание
     /// - Parameter translation: Смещение от начальной точки касания
-    func handleDrag(translation: CGSize) {
+    public func handleDrag(translation: CGSize) {
         guard isInteracting else { return }
         
         accumulatedOffset = translation
@@ -148,7 +148,7 @@ final class StretchableShapeController {
     }
     
     /// Обрабатывает окончание касания
-    func handleTouchEnded() {
+    public func handleTouchEnded() {
         isInteracting = false
         accumulatedOffset = .zero
         
@@ -162,7 +162,7 @@ final class StretchableShapeController {
     
     /// Сбрасывает состояние stretch
     /// - Parameter animated: Использовать ли анимацию
-    func reset(animated: Bool = true) {
+    public func reset(animated: Bool = true) {
         isInteracting = false
         accumulatedOffset = .zero
         
@@ -185,7 +185,7 @@ final class StretchableShapeController {
     /// - Parameters:
     ///   - offset: Смещение для stretch
     ///   - animated: Использовать ли анимацию
-    func applyStretch(offset: CGSize, animated: Bool = true) {
+    public func applyStretch(offset: CGSize, animated: Bool = true) {
         let resistedOffset = StretchMath.applyResistance(to: offset, resistance: resistance)
         
         if animated {
@@ -298,12 +298,12 @@ final class StretchableShapeController {
 extension StretchableShapeController {
     
     /// Возвращает текущий stretch scale как SIMD2<Float>
-    var stretchScaleSIMD: SIMD2<Float> {
+    public var stretchScaleSIMD: SIMD2<Float> {
         return SIMD2<Float>(Float(currentStretchScale.width), Float(currentStretchScale.height))
     }
     
     /// Возвращает текущий stretch offset как SIMD2<Float>
-    var stretchOffsetSIMD: SIMD2<Float> {
+    public var stretchOffsetSIMD: SIMD2<Float> {
         return SIMD2<Float>(Float(currentStretchOffset.width), Float(currentStretchOffset.height))
     }
 }

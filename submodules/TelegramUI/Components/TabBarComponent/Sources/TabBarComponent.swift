@@ -286,15 +286,32 @@ public final class TabBarComponent: Component {
                 if let itemId = self.item(at: recognizer.location(in: self)), let itemView = self.itemViews[itemId]?.view {
                     let startX = itemView.frame.minX - 4.0
                     self.selectionGestureState = (startX, startX)
+                    
+                    // Start lens stretch interaction for iOS < 26 Metal rendering
+                    if #unavailable(iOS 26.0) {
+                        self.liquidLensView.startLensInteraction()
+                    }
+                    
                     self.state?.updated(transition: .spring(duration: 0.4), isLocal: true)
                 }
             case .changed:
                 if var selectionGestureState = self.selectionGestureState {
                     selectionGestureState.currentX = selectionGestureState.startX + recognizer.translation(in: self).x
                     self.selectionGestureState = selectionGestureState
+                    
+                    // Update lens stretch for iOS < 26 Metal rendering
+                    if #unavailable(iOS 26.0) {
+                        self.liquidLensView.updateLensStretchTranslation(recognizer.translation(in: self))
+                    }
+                    
                     self.state?.updated(transition: .immediate, isLocal: true)
                 }
             case .ended, .cancelled:
+                // End lens stretch interaction for iOS < 26 Metal rendering
+                if #unavailable(iOS 26.0) {
+                    self.liquidLensView.endLensInteraction()
+                }
+                
                 self.selectionGestureState = nil
                 if let component = self.component, let itemId = self.item(at: recognizer.location(in: self)) {
                     guard let item = component.items.first(where: { $0.id == itemId }) else {
