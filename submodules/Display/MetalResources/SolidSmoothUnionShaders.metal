@@ -2,10 +2,7 @@
 //  SolidSmoothUnionShaders.metal
 //  MetalPlaygroud
 //
-//  Шейдеры для рендеринга smooth union форм со сплошным цветом (без glass эффекта)
-//  Stretch применяется через инверсную трансформацию координат в SDF
-//  для корректного масштабирования cornerRadius
-//
+// SDF union is here (100% valid) but have no time to integrate to Telegram Input panel
 
 #include <metal_stdlib>
 using namespace metal;

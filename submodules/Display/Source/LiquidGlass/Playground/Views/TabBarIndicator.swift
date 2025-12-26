@@ -4,8 +4,6 @@
 //
 //  Draggable линза-индикатор для liquid glass таб-бара.
 //  Поддерживает rubber band эффект, velocity snapping и jelly transform.
-//  Порт из Flutter LiquidGlassBottomBar._TabIndicator
-//
 
 #if canImport(UIKit)
 import UIKit
@@ -412,7 +410,6 @@ final class TabBarIndicator {
     
     // MARK: - Visibility Logic
     
-    /// Обновляет visibility линзы на основе состояния (как во Flutter)
     /// Линза видна при: isDown ИЛИ расстояние до target > 0.30
     private func updateVisibility() {
         let targetAlign = computeXAlignmentForTab(selectedIndex)
@@ -471,7 +468,6 @@ final class TabBarIndicator {
             height: stretchController.currentStretchScale.height * jellyScale.height
         )
         
-        // Dynamic size increase based on visibility (like Flutter: +14px on each side = +28 total)
         // Interpolate from base size to expanded size based on visibility
         let sizeExpansion = CGFloat(12) * currentVisibility
         let dynamicWidth = indicatorWidth + 8 + sizeExpansion

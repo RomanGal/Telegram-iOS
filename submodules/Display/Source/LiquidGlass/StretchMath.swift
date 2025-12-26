@@ -3,7 +3,6 @@
 //  LiquidStretch
 //
 //  Математические формулы для эффекта squash & stretch
-//  Порт из Flutter liquid_glass_renderer
 //
 
 import CoreGraphics

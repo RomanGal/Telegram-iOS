@@ -4,8 +4,6 @@
 //
 //  Кастомный iOS 26-style таб-бар с liquid glass эффектом.
 //  Рендерится через Metal SDF шейдеры с smooth union.
-//  Порт из Flutter LiquidGlassBottomBar
-//
 
 import UIKit
 

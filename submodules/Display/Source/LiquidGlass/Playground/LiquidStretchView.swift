@@ -3,7 +3,6 @@
 //  LiquidStretch
 //
 //  UIView контейнер с эффектом squash & stretch при drag
-//  Порт из Flutter liquid_glass_renderer
 //
 
 import UIKit

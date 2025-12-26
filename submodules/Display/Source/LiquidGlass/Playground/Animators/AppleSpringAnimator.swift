@@ -44,7 +44,6 @@ public struct AppleSpringParameters: Equatable {
     /// Snappy spring - быстрый и чёткий
     public static let snappy = AppleSpringParameters(dampingRatio: 0.9, response: 0.25)
     
-    /// Snappy visibility - для анимации появления/скрытия линзы (как во Flutter 300ms)
     public static let snappyVisibility = AppleSpringParameters(dampingRatio: 0.85, response: 0.3)
 }
 

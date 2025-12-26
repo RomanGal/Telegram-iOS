@@ -1314,7 +1314,6 @@ struct InputBarStretchSettings {
 // MARK: - Tab Bar Types
 
 /// Конфигурация одного таба в liquid glass таб-баре
-/// Аналог LiquidGlassBottomBarTab из Flutter
 struct LiquidGlassTab {
     /// Название таба (отображается под иконкой)
     let label: String
@@ -1343,7 +1342,6 @@ struct LiquidGlassTab {
 }
 
 /// Конфигурация дополнительной кнопки (справа от таб-бара)
-/// Аналог LiquidGlassBottomBarExtraButton из Flutter
 struct LiquidGlassTabBarExtraButton {
     /// SF Symbol иконка
     let icon: String
