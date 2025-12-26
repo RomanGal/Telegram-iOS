@@ -36,9 +36,12 @@ final class LiquidGlassSwitchView: UIView {
     // MARK: - Textures
     
     private var geometryTexture: MTLTexture!
-    private var backgroundTexture: MTLTexture!
     private var blurIntermediateTexture: MTLTexture!
     private var blurredBackgroundTexture: MTLTexture!
+    
+    // MARK: - IOSurface Background Capture (zero-copy)
+    
+    private var backgroundCapture: IOSurfaceBackedTextureCapture?
     
     // MARK: - Buffers
     
@@ -266,8 +269,6 @@ final class LiquidGlassSwitchView: UIView {
     }
     
     private func setupSwitch() {
-//        switchControl = iOS26StyleSwitch()
-//        switchControl.translatesAutoresizingMaskIntoConstraints = false
         switchControl.lensDelegate = self
         switchControl.lensSize = lensSettings.lensSize
         switchControl.lensCornerRadius = lensSettings.lensCornerRadius
@@ -275,11 +276,6 @@ final class LiquidGlassSwitchView: UIView {
         
         // Вставляем свитчер под Metal view
         insertSubview(switchControl, at: 0)
-        
-//        NSLayoutConstraint.activate([
-//            switchControl.centerXAnchor.constraint(equalTo: centerXAnchor),
-//            switchControl.centerYAnchor.constraint(equalTo: centerYAnchor),
-//        ])
     }
     
     // MARK: - Actions
@@ -313,16 +309,12 @@ final class LiquidGlassSwitchView: UIView {
         geometryDescriptor.storageMode = .private
         geometryTexture = device.makeTexture(descriptor: geometryDescriptor)
         
-        // Background texture (snapshot superview)
-        let backgroundDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .bgra8Unorm,
-            width: width,
-            height: height,
-            mipmapped: false
-        )
-        backgroundDescriptor.usage = [.shaderRead]
-        backgroundDescriptor.storageMode = .shared
-        backgroundTexture = device.makeTexture(descriptor: backgroundDescriptor)
+        // Background texture using IOSurface (zero-copy)
+        if backgroundCapture == nil {
+            backgroundCapture = IOSurfaceBackedTextureCapture()
+        }
+        backgroundCapture?.resize(width: width, height: height, device: device)
+        
         
         // Blur intermediate texture
         let blurIntermediateDescriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -362,62 +354,24 @@ final class LiquidGlassSwitchView: UIView {
     }
     
     private func captureBackground() {
-        guard let backgroundTexture = backgroundTexture,
-              let superview = superview else { return }
+        guard let backgroundCapture = backgroundCapture,
+              let superview = superview,
+              let window = window else { return }
+        
+        let frameInWindow = superview.convert(frame, to: window)
         
         let scale = UIScreen.main.scale
-        let width = Int(metalView.drawableSize.width)
-        let height = Int(metalView.drawableSize.height)
         
-        guard width > 0, height > 0 else { return }
-        
-        let frameInSuperview = frame
-        
-        // Скрываем только metalView, а не весь view (чтобы свитчер остался на snapshot)
-        let previousMetalViewAlpha = metalView.alpha
-        metalView.alpha = 0
-        
-        // Скрываем thumb перед snapshot (чтобы линза показывала фон под thumb)
         switchControl.setThumbHidden(true)
         
-        UIGraphicsBeginImageContextWithOptions(
-            CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale),
-            false,
-            scale
+        backgroundCapture.render(
+            window.layer,
+            in: frameInWindow,
+            scale: scale,
+            hidingViews: [metalView]
         )
         
-        guard let context = UIGraphicsGetCurrentContext() else {
-            UIGraphicsEndImageContext()
-            metalView.alpha = previousMetalViewAlpha
-            switchControl.setThumbHidden(false)
-            return
-        }
-        
-        context.translateBy(x: -frameInSuperview.origin.x, y: -frameInSuperview.origin.y)
-        superview.layer.render(in: context)
-        
-        metalView.alpha = previousMetalViewAlpha
         switchControl.setThumbHidden(false)
-        
-        guard let image = UIGraphicsGetImageFromCurrentImageContext(),
-              let cgImage = image.cgImage else {
-            UIGraphicsEndImageContext()
-            return
-        }
-        
-        UIGraphicsEndImageContext()
-        
-        let bytesPerRow = cgImage.bytesPerRow
-        let region = MTLRegion(origin: MTLOrigin(x: 0, y: 0, z: 0),
-                               size: MTLSize(width: width, height: height, depth: 1))
-        
-        guard let dataProvider = cgImage.dataProvider,
-              let data = dataProvider.data,
-              let bytes = CFDataGetBytePtr(data) else {
-            return
-        }
-        
-        backgroundTexture.replace(region: region, mipmapLevel: 0, withBytes: bytes, bytesPerRow: bytesPerRow)
     }
     
     // MARK: - Uniforms Update
@@ -520,11 +474,11 @@ final class LiquidGlassSwitchView: UIView {
     
     override func didMoveToSuperview() {
         super.didMoveToSuperview()
-        // Give the view a usable size when added without explicit constraints/frame.
+        
         if bounds.size == .zero {
             frame.size = intrinsicContentSize
         }
-
+        
         if superview != nil {
             setupMetalIfNeeded()
             createTextures()
@@ -539,11 +493,10 @@ final class LiquidGlassSwitchView: UIView {
             // Make sure layers cover the full view bounds so snapshots/metal output align with the control
             switchControl.frame = bounds
             metalView.frame = bounds
-
+            
             createTextures()
             setNeedsBackgroundUpdate()
-
-            // Metal view поверх свитчера
+            
             bringSubviewToFront(metalView)
         }
     }
@@ -569,7 +522,6 @@ extension LiquidGlassSwitchView: MTKViewDelegate {
     }
     
     func draw(in view: MTKView) {
-        // Если линза не видна, просто очищаем
         guard lensShape != nil, lensVisibility > 0 else {
             guard let drawable = view.currentDrawable,
                   let commandBuffer = commandQueue.makeCommandBuffer(),
@@ -591,7 +543,7 @@ extension LiquidGlassSwitchView: MTKViewDelegate {
         guard let drawable = view.currentDrawable,
               let commandBuffer = commandQueue.makeCommandBuffer(),
               let geometryTexture = geometryTexture,
-              let backgroundTexture = backgroundTexture,
+              let backgroundTexture = backgroundCapture?.texture,
               let blurIntermediateTexture = blurIntermediateTexture,
               let blurredBackgroundTexture = blurredBackgroundTexture else {
             return

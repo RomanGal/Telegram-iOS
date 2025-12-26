@@ -55,9 +55,12 @@ final class LiquidGlassSliderView: UIView {
     // MARK: - Textures
     
     private var geometryTexture: MTLTexture!
-    private var backgroundTexture: MTLTexture!
     private var blurIntermediateTexture: MTLTexture!
     private var blurredBackgroundTexture: MTLTexture!
+    
+    // MARK: - IOSurface Background Capture (zero-copy)
+    
+    private var backgroundCapture: IOSurfaceBackedTextureCapture?
     
     // MARK: - Buffers
     
@@ -448,15 +451,10 @@ final class LiquidGlassSliderView: UIView {
         geometryTexture = device.makeTexture(descriptor: geometryDescriptor)
         
         // Background texture (snapshot superview)
-        let backgroundDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .bgra8Unorm,
-            width: width,
-            height: height,
-            mipmapped: false
-        )
-        backgroundDescriptor.usage = [.shaderRead]
-        backgroundDescriptor.storageMode = .shared
-        backgroundTexture = device.makeTexture(descriptor: backgroundDescriptor)
+        if backgroundCapture == nil {
+            backgroundCapture = IOSurfaceBackedTextureCapture()
+        }
+        backgroundCapture?.resize(width: width, height: height, device: device)
         
         // Blur intermediate texture
         let blurIntermediateDescriptor = MTLTextureDescriptor.texture2DDescriptor(
@@ -496,62 +494,24 @@ final class LiquidGlassSliderView: UIView {
     }
     
     private func captureBackground() {
-        guard let backgroundTexture = backgroundTexture,
-              let superview = superview else { return }
+        guard let backgroundCapture = backgroundCapture,
+              let superview = superview,
+              let window = window else { return }
+        
+        let frameInWindow = superview.convert(frame, to: window)
         
         let scale = UIScreen.main.scale
-        let width = Int(metalView.drawableSize.width)
-        let height = Int(metalView.drawableSize.height)
         
-        guard width > 0, height > 0 else { return }
-        
-        let frameInSuperview = convert(frame, to: window!)
-        
-        // Скрываем только metalView, а не весь view (чтобы слайдер остался на snapshot)
-        let previousMetalViewAlpha = metalView.alpha
-        metalView.alpha = 0
-        
-        // Скрываем thumb перед snapshot (чтобы линза показывала фон под thumb)
         slider.setThumbHidden(true)
         
-        UIGraphicsBeginImageContextWithOptions(
-            CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale),
-            false,
-            scale
+        backgroundCapture.render(
+            window.layer,
+            in: frameInWindow,
+            scale: scale,
+            hidingViews: [metalView]
         )
         
-        guard let context = UIGraphicsGetCurrentContext() else {
-            UIGraphicsEndImageContext()
-            metalView.alpha = previousMetalViewAlpha
-            slider.setThumbHidden(false)
-            return
-        }
-        
-        context.translateBy(x: -frameInSuperview.origin.x, y: -frameInSuperview.origin.y)
-        superview.window!.layer.render(in: context)
-        
-        metalView.alpha = previousMetalViewAlpha
         slider.setThumbHidden(false)
-        
-        guard let image = UIGraphicsGetImageFromCurrentImageContext(),
-              let cgImage = image.cgImage else {
-            UIGraphicsEndImageContext()
-            return
-        }
-        
-        UIGraphicsEndImageContext()
-        
-        let bytesPerRow = cgImage.bytesPerRow
-        let region = MTLRegion(origin: MTLOrigin(x: 0, y: 0, z: 0),
-                               size: MTLSize(width: width, height: height, depth: 1))
-        
-        guard let dataProvider = cgImage.dataProvider,
-              let data = dataProvider.data,
-              let bytes = CFDataGetBytePtr(data) else {
-            return
-        }
-        
-        backgroundTexture.replace(region: region, mipmapLevel: 0, withBytes: bytes, bytesPerRow: bytesPerRow)
     }
     
     // MARK: - Uniforms Update
@@ -709,7 +669,7 @@ extension LiquidGlassSliderView: MTKViewDelegate {
         guard let drawable = view.currentDrawable,
               let commandBuffer = commandQueue.makeCommandBuffer(),
               let geometryTexture = geometryTexture,
-              let backgroundTexture = backgroundTexture,
+              let backgroundTexture = backgroundCapture?.texture,
               let blurIntermediateTexture = blurIntermediateTexture,
               let blurredBackgroundTexture = blurredBackgroundTexture else {
             return
